@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const { stripTypeScriptTypes } = require('node:module');
 const { validatePatch, checkDirectory } = require('../check-patches.cjs');
@@ -34,26 +35,61 @@ try {
   const patch = path.join(root, 'patches/code/0030-title-bar-launcher.patch');
   execFileSync('git', ['apply', `--include=${file}`, '--check', patch], { cwd: dir });
   execFileSync('git', ['apply', `--include=${file}`, patch], { cwd: dir });
-  const cssFile = file.replace('.contribution.ts', '.css');
-  execFileSync('git', ['apply', `--include=${cssFile}`, patch], { cwd: dir });
-  const css = fs.readFileSync(path.join(dir, cssFile), 'utf8');
-  assert.ok(css.includes('background-color: currentColor'));
-  assert.ok(css.includes('M19.355 18.538'));
-  assert.ok(css.includes('viewBox=\'0 0 24 24\''));
   const source = fs.readFileSync(path.join(dir, file), 'utf8');
-  assert.doesNotThrow(() => stripTypeScriptTypes(source), 'the source applied by Git must parse');
-  assert.ok(source.includes("id: 'arara.openSettings'"), 'preserves the settings menu contribution');
-  assert.ok(source.includes('Arara settings'), 'preserves the localized English source message');
-  assert.match(source, /order: -3,\n\tcommand: \{\n\t\tid: `\$\{TEXT_LAUNCHER\}\.run`/, 'text launcher sits left of the AI and Obsidian launchers');
-  assert.ok(source.includes("const TEXT_LAUNCHER = 'arara.ui.titleLauncher2';"));
-  assert.match(source, /order: -4,\n\tcommand: \{\n\t\tid: `\$\{LEADING_TEXT_LAUNCHER\}\.run`/, 'the leading text launcher sits left of the first text launcher');
-  assert.ok(source.includes("const LEADING_TEXT_LAUNCHER = 'arara.ui.titleLauncher3';"));
-  assert.ok(source.includes('for (const key of [TEXT_LAUNCHER, LEADING_TEXT_LAUNCHER])') && source.includes('createKey(`${key}Available`, true)'), 'announces both hooks so the extensions hide their fallbacks');
-  assert.ok(source.includes('item.launcherKey = key;'), 'each text launcher reads its own label');
-  assert.match(source, /OBSIDIAN_SYNC\) \}\),\n\t\t\t\ttoAction\(\{ id: OBSIDIAN_EXPORT, [^\n]*\n\t\t\t\ttoAction\(\{ id: OBSIDIAN_IMPORT, /, 'the Obsidian context menu offers sync, export and import in this order');
-  assert.ok(source.includes("const OBSIDIAN_EXPORT = 'arara.obsidian.export';") && source.includes("const OBSIDIAN_IMPORT = 'arara.obsidian.import';"));
-  assert.match(css, /\.arara-title-icon-arara \{\n\twidth: 10px;\n\theight: 10px;/);
-  assert.match(css, /\.arara-title-text-launcher \.action-label \{[^}]*font-size: 11px;/);
+  const menus = new Map();
+  const compatibility = new Map();
+  const MenuId = class {
+    constructor(id) { this.id = id; }
+  };
+  for (const name of ['LayoutControlMenu', 'MenubarViewMenu', 'MenubarPreferencesMenu', 'GlobalActivity']) MenuId[name] = new MenuId(name);
+  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace('@IContextKeyService ', '')), {
+    Codicon: { sparkle: 'sparkle' },
+    localize: (_, title) => title,
+    MenuId,
+    MenuRegistry: {
+      appendMenuItem(menu, item) {
+        if (!menus.has(menu)) menus.set(menu, []);
+        menus.get(menu).push(item);
+      },
+    },
+    ContextKeyExpr: {
+      and: (...conditions) => state => conditions.every(condition => condition(state)),
+      or: (...conditions) => state => conditions.some(condition => condition(state)),
+      has: key => state => Boolean(state[key]),
+    },
+    IsAuxiliaryWindowContext: { negate: () => state => !state.auxiliary },
+    WorkbenchPhase: { BlockRestore: 1 },
+    registerWorkbenchContribution2: (_, Contribution) => new Contribution({ createKey: (key, value) => compatibility.set(key, value) }),
+  });
+  const [titleEntry] = menus.get(MenuId.LayoutControlMenu);
+  const [viewEntry] = menus.get(MenuId.MenubarViewMenu);
+  assert.equal(menus.get(MenuId.LayoutControlMenu).length, 1);
+  assert.equal(viewEntry.submenu, titleEntry.submenu);
+  assert.equal(titleEntry.title, 'Arara');
+  assert.equal(titleEntry.group, 'navigation');
+  assert.equal(titleEntry.icon, 'sparkle');
+  const visible = (menu, state) => menus.get(menu).filter(item => item.when(state));
+  const configured = {
+    'arara.ui.titleLauncher': 'Arara AI',
+    'arara.ui.titleLauncher2': 'Bots',
+    'arara.ui.titleLauncher3': 'Orchestra',
+    'arara.obsidian.available': true,
+  };
+  const panels = ['arara.ui.titleLauncher3.run', 'arara.ui.titleLauncher2.run', 'arara.ui.titleLauncher.run'];
+  const obsidian = ['arara.obsidian.open', 'arara.obsidian.sync', 'arara.obsidian.export', 'arara.obsidian.import'];
+  const actions = (state) => visible(titleEntry.submenu, state).map(item => item.command.id);
+  assert.deepEqual(actions(configured), [...panels, ...obsidian, 'arara.openSettings']);
+  assert.deepEqual(visible(titleEntry.submenu, configured).slice(0, 3).map(item => item.command.title), ['Open Orchestra', 'Open Arara Bot', 'Toggle Arara AI']);
+  assert.deepEqual(actions({ 'arara.ui.titleLauncher2': 'Bots' }), ['arara.ui.titleLauncher2.run']);
+  assert.deepEqual(actions({ 'arara.obsidian.available': true }), obsidian);
+  assert.deepEqual(actions({}), []);
+  assert.equal(visible(MenuId.LayoutControlMenu, {}).length, 0);
+  assert.equal(visible(MenuId.LayoutControlMenu, { ...configured, auxiliary: true }).length, 0);
+  assert.equal(visible(MenuId.MenubarViewMenu, { ...configured, auxiliary: true }).length, 1);
+  for (const menu of [MenuId.MenubarPreferencesMenu, MenuId.GlobalActivity]) {
+    assert.equal(visible(menu, configured)[0].command.id, 'arara.openSettings');
+  }
+  assert.deepEqual([...compatibility], [['arara.ui.titleLauncher2Available', true], ['arara.ui.titleLauncher3Available', true]]);
   assert.ok(!fs.readdirSync(path.join(root, 'patches/code')).some(name => name.includes('aux-bar-launcher')), 'the side bar header has no launcher');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 execFileSync(process.execPath, [path.join(__dirname, 'editor-breakpoints.cjs')], { stdio: 'inherit' });

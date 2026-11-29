@@ -20,6 +20,21 @@ for (const nls of ['package.nls.json', 'package.nls.pt.json', 'package.nls.pt-br
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(extension, nls), 'utf8'))).sort(), keys, nls);
 }
 assert.deepEqual(manifest.contributes.commands.map(command => command.command), ['arara.update.open']);
+const [updateCommand] = manifest.contributes.commands;
+const [paletteItem] = manifest.contributes.menus.commandPalette;
+assert.equal(paletteItem.command, updateCommand.command);
+const enabled = (condition, state) => condition.split(' && ').every(key => key.startsWith('!') ? !state[key.slice(1)] : state[key]);
+for (const [available, busy, installed, expected] of [
+  [false, false, false, false],
+  [true, false, false, true],
+  [true, true, false, false],
+  [true, false, true, false],
+  [true, true, true, false],
+]) {
+  const context = { 'arara.update.available': available, 'arara.update.busy': busy, 'arara.update.installed': installed };
+  assert.equal(enabled(paletteItem.when, context), expected);
+  assert.equal(enabled(updateCommand.enablement, context), expected);
+}
 const parameters = text => [...text.matchAll(/\{\d+\}/g)].map(match => match[0]).sort();
 const catalogs = Object.fromEntries(['en', 'pt', 'es'].map(locale => [locale, JSON.parse(fs.readFileSync(path.join(extension, 'src/locales', `${locale}.json`), 'utf8'))]));
 for (const [locale, catalog] of Object.entries(catalogs)) {

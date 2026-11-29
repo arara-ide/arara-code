@@ -19,7 +19,7 @@ async function verify(directory, legacy) {
   const profile = path.join(directory, legacy ? 'legacy' : 'fresh');
   const storage = path.join(profile, 'User/globalStorage');
   fs.mkdirSync(storage, { recursive: true });
-  fs.writeFileSync(path.join(profile, 'User/settings.json'), JSON.stringify({ 'workbench.startupEditor': 'none', 'extensions.autoUpdate': false, 'update.mode': 'none' }));
+  fs.writeFileSync(path.join(profile, 'User/settings.json'), JSON.stringify({ 'workbench.startupEditor': 'none', 'extensions.autoUpdate': false, 'update.mode': 'none', 'window.menuStyle': 'custom' }));
   const database = new DatabaseSync(path.join(storage, 'state.vscdb'));
   try {
     database.exec('CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
@@ -39,8 +39,9 @@ async function verify(directory, legacy) {
   });
   try {
     const page = await app.firstWindow();
-    const launcher = page.locator('.part.titlebar .arara-title-text-launcher').filter({ hasText: /^Orchestra$/ });
+    const launcher = page.locator('.part.titlebar .action-label.codicon-sparkle');
     await launcher.click({ timeout: 60000 });
+    await page.getByText('Open Orchestra', { exact: true }).last().click();
     await page.locator('.tabs-container .tab').filter({ hasText: 'Orchestra' }).first().waitFor();
     await page.getByRole('tab', { name: /^Extensions/ }).first().click();
     for (const id of required) {
