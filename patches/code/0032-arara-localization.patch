@@ -8,7 +8,7 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 
 --- /dev/null
 +++ b/src/vs/araraNls.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,123 @@
 +/* Copyright (c) Arara Code contributors. Licensed under the MIT License. */
 +const catalogs: Record<string, Record<string, string>> = {
 +	"en": {
@@ -33,6 +33,10 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Close to update": "Close to update",
 +		"New platform terminal": "New platform terminal",
 +		"Welcome to Arara Code": "Welcome to Arara Code",
++		"Arara": "Arara",
++		"Open Orchestra": "Open Orchestra",
++		"Open Arara Bot": "Open Arara Bot",
++		"Toggle Arara AI": "Toggle Arara AI",
 +		"Arara settings": "Arara settings",
 +		"Open Obsidian": "Open Obsidian",
 +		"Sync Obsidian vault": "Sync Obsidian vault",
@@ -67,6 +71,10 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Close to update": "Fechar para atualizar",
 +		"New platform terminal": "Novo terminal de plataforma",
 +		"Welcome to Arara Code": "Bem-vindo ao Arara Code",
++		"Arara": "Arara",
++		"Open Orchestra": "Abrir Orquestra",
++		"Open Arara Bot": "Abrir Arara Bot",
++		"Toggle Arara AI": "Alternar Arara AI",
 +		"Arara settings": "Configurações do Arara",
 +		"Open Obsidian": "Abrir Obsidian",
 +		"Sync Obsidian vault": "Sincronizar vault do Obsidian",
@@ -101,6 +109,10 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Close to update": "Cerrar para actualizar",
 +		"New platform terminal": "Nuevo terminal de plataforma",
 +		"Welcome to Arara Code": "Bienvenido a Arara Code",
++		"Arara": "Arara",
++		"Open Orchestra": "Abrir Orquesta",
++		"Open Arara Bot": "Abrir Arara Bot",
++		"Toggle Arara AI": "Alternar Arara AI",
 +		"Arara settings": "Configuración de Arara",
 +		"Open Obsidian": "Abrir Obsidian",
 +		"Sync Obsidian vault": "Sincronizar vault de Obsidian",

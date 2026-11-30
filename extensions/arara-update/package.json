@@ -31,14 +31,14 @@
         "title": "%command.open.title%",
         "category": "Arara",
         "icon": "$(cloud-download)",
-        "enablement": "arara.update.available && !arara.update.busy"
+        "enablement": "arara.update.available && !arara.update.busy && !arara.update.installed"
       }
     ],
     "menus": {
       "commandPalette": [
         {
           "command": "arara.update.open",
-          "when": "arara.update.available && !arara.update.busy"
+          "when": "arara.update.available && !arara.update.busy && !arara.update.installed"
         }
       ]
     }
