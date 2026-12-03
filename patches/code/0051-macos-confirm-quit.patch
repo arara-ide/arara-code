@@ -1,0 +1,61 @@
+Arara Code: confirm keyboard-initiated quit on macOS by default.
+
+Use the native window.confirmBeforeClose setting in both the workbench
+and the native application menu, while keeping user overrides.
+The native menu runs before extensions can contribute configuration
+defaults and reads its own configuration service.
+
+Touches: src/vs/platform/window/common/window.ts (shared default),
+         src/vs/platform/menubar/electron-main/menubar.ts (native menu),
+         src/vs/workbench/browser/workbench.contribution.ts (setting).
+
+--- a/src/vs/platform/window/common/window.ts
++++ b/src/vs/platform/window/common/window.ts
+@@ -18,6 +18,8 @@
+ import { IPartsSplash } from '../../theme/common/themeService.js';
+ import { IUserDataProfile } from '../../userDataProfile/common/userDataProfile.js';
+ import { IAnyWorkspaceIdentifier, ISingleFolderWorkspaceIdentifier, IWorkspaceIdentifier } from '../../workspace/common/workspace.js';
++
++export const DEFAULT_MAC_CONFIRM_BEFORE_CLOSE = 'keyboardOnly';
+ 
+ export const WindowMinimumSize = {
+ 	WIDTH: 400,
+--- a/src/vs/platform/menubar/electron-main/menubar.ts
++++ b/src/vs/platform/menubar/electron-main/menubar.ts
+@@ -22,7 +22,7 @@
+ import { IStateService } from '../../state/node/state.js';
+ import { ITelemetryService } from '../../telemetry/common/telemetry.js';
+ import { IUpdateService, StateType } from '../../update/common/update.js';
+-import { INativeRunActionInWindowRequest, INativeRunKeybindingInWindowRequest, IWindowOpenable, hasNativeMenu } from '../../window/common/window.js';
++import { DEFAULT_MAC_CONFIRM_BEFORE_CLOSE, INativeRunActionInWindowRequest, INativeRunKeybindingInWindowRequest, IWindowOpenable, hasNativeMenu } from '../../window/common/window.js';
+ import { IWindowsCountChangedEvent, IWindowsMainService, OpenContext } from '../../windows/electron-main/windows.js';
+ import { IWorkspacesHistoryMainService } from '../../workspaces/electron-main/workspacesHistoryMainService.js';
+ import { Disposable } from '../../../base/common/lifecycle.js';
+@@ -466,7 +466,7 @@
+ 			return true; // never confirm when no windows are opened
+ 		}
+ 
+-		const confirmBeforeClose = this.configurationService.getValue<'always' | 'never' | 'keyboardOnly'>('window.confirmBeforeClose');
++		const confirmBeforeClose = this.configurationService.getValue<'always' | 'never' | 'keyboardOnly'>('window.confirmBeforeClose') ?? DEFAULT_MAC_CONFIRM_BEFORE_CLOSE;
+ 		if (confirmBeforeClose === 'always' || (confirmBeforeClose === 'keyboardOnly' && this.isKeyboardEvent(event))) {
+ 			const { response } = await this.nativeHostMainService.showMessageBox(this.windowsMainService.getFocusedWindow()?.id, {
+ 				type: 'question',
+--- a/src/vs/workbench/browser/workbench.contribution.ts
++++ b/src/vs/workbench/browser/workbench.contribution.ts
+@@ -9,6 +9,7 @@
+ import { Extensions as ConfigurationExtensions, ConfigurationScope, IConfigurationRegistry } from '../../platform/configuration/common/configurationRegistry.js';
+ import product from '../../platform/product/common/product.js';
+ import { Registry } from '../../platform/registry/common/platform.js';
++import { DEFAULT_MAC_CONFIRM_BEFORE_CLOSE } from '../../platform/window/common/window.js';
+ import { ConfigurationKeyValuePairs, ConfigurationMigrationWorkbenchContribution, DynamicWindowConfiguration, DynamicWorkbenchSecurityConfiguration, Extensions, IConfigurationMigrationRegistry, problemsConfigurationNodeBase, windowConfigurationNodeBase, workbenchConfigurationNodeBase } from '../common/configuration.js';
+ import { WorkbenchPhase, registerWorkbenchContribution2 } from '../common/contributions.js';
+ import { NotificationsPosition, NotificationsSettings } from '../common/notifications.js';
+@@ -1047,7 +1048,7 @@
+ 						localize('window.confirmBeforeClose.never.web', "Never explicitly ask for confirmation unless data loss is imminent.") :
+ 						localize('window.confirmBeforeClose.never', "Never explicitly ask for confirmation.")
+ 				],
+-				'default': (isWeb && !isStandalone()) ? 'keyboardOnly' : 'never', // on by default in web, unless PWA, never on desktop
++				'default': isNative && isMacintosh ? DEFAULT_MAC_CONFIRM_BEFORE_CLOSE : (isWeb && !isStandalone()) ? 'keyboardOnly' : 'never',
+ 				'markdownDescription': isWeb ?
+ 					localize('confirmBeforeCloseWeb', "Controls whether to show a confirmation dialog before closing the browser tab or window. Note that even if enabled, browsers may still decide to close a tab or window without confirmation and that this setting is only a hint that may not work in all cases.") :
+ 					localize('confirmBeforeClose', "Controls whether to show a confirmation dialog before closing a window or quitting the application."),
