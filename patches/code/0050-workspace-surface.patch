@@ -1,8 +1,200 @@
-Arara Code: extension-contributed title bar switch and full-window webview surface.
+Arara Code: extension-contributed workspace switch, full-window webview, and themed first frame.
 
-Why a patch: extension APIs cannot insert controls before the menubar, cover the workbench below the title bar while retaining its layout, or distinguish an explicit native open from session restoration.
-Touches: src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css src/vs/workbench/contrib/webviewPanel/browser/webviewEditorInput.ts src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts src/vs/workbench/browser/parts/editor/modalEditorPart.ts src/vs/workbench/browser/parts/editor/media/modalEditorPart.css src/vs/platform/windows/electron-main/windowsMainService.ts src/vs/platform/window/common/window.ts src/vs/workbench/services/environment/electron-browser/environmentService.ts src/vs/workbench/electron-browser/window.ts
+Why a patch: extension APIs cannot contribute controls before the menubar, cover the workbench while retaining its layout, distinguish an explicit native open, or select a surface before the extension host starts.
+Touches: src/vs/base/common/product.ts src/vs/workbench/common/startupSurface.ts src/vs/workbench/test/common/startupSurface.test.ts src/vs/workbench/browser/workbench.ts src/vs/workbench/browser/startupSurface.ts src/vs/workbench/browser/media/startupSurface.css src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css src/vs/workbench/contrib/webviewPanel/browser/webviewEditorInput.ts src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts src/vs/workbench/browser/parts/editor/modalEditorPart.ts src/vs/workbench/browser/parts/editor/media/modalEditorPart.css src/vs/platform/windows/electron-main/windowsMainService.ts src/vs/platform/window/common/window.ts src/vs/workbench/services/environment/electron-browser/environmentService.ts src/vs/workbench/electron-browser/window.ts src/vs/workbench/electron-browser/desktop.main.ts
 
+--- a/src/vs/base/common/product.ts
++++ b/src/vs/base/common/product.ts
+@@ -97,6 +97,7 @@
+ }
+ 
+ export interface IProductConfiguration {
++	readonly startupSurface?: { readonly extensionId: string; readonly viewType: string; readonly setting: string; readonly stateKey: string; readonly label?: string; readonly value: string; readonly alternateValues: readonly string[] };
+ 	readonly startupWebview?: { readonly extensionId: string; readonly viewType: string; readonly completedKey: string; readonly title: string };
+ 
+ 	readonly version: string;
+--- /dev/null
++++ b/src/vs/workbench/common/startupSurface.ts
+@@ -0,0 +1,21 @@
++import { localize } from '../../nls.js';
++import { StartupKind } from '../services/lifecycle/common/lifecycle.js';
++
++export const startupSurfaceHandoff = '_arara.startupSurfaceHandoff';
++
++export function startupSurfaceLoadingMessage(label?: string): string {
++	return label
++		? localize('startupSurface.loadingNamed', "Opening {0}…", label)
++		: localize('startupSurface.loading', "Opening…");
++}
++
++export function openedWithResource(explicit: boolean | undefined, startupKind: StartupKind): boolean {
++	return startupKind !== StartupKind.ReloadedWindow && explicit === true;
++}
++
++export function matchesStartupSurface(preference: unknown, previous: unknown, value: string, alternateValues: readonly string[]): boolean {
++	if (previous === value) {
++		return true;
++	}
++	return !alternateValues.some(alternate => alternate === previous) && preference === value;
++}
+--- /dev/null
++++ b/src/vs/workbench/test/common/startupSurface.test.ts
+@@ -0,0 +1,31 @@
++import assert from 'assert';
++import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../base/test/common/utils.js';
++import { matchesStartupSurface, openedWithResource, startupSurfaceLoadingMessage } from '../../common/startupSurface.js';
++import { StartupKind } from '../../services/lifecycle/common/lifecycle.js';
++
++suite('Startup surface', () => {
++	ensureNoDisposablesAreLeakedInTestSuite();
++
++	test('describes loading with or without a product label', () => {
++		assert.strictEqual(startupSurfaceLoadingMessage('Panel'), 'Opening Panel…');
++		assert.strictEqual(startupSurfaceLoadingMessage(), 'Opening…');
++	});
++
++	test('uses a valid saved surface before the initial setting', () => {
++		assert.strictEqual(matchesStartupSurface('default', 'panel', 'panel', ['default']), true);
++		assert.strictEqual(matchesStartupSurface('panel', 'default', 'panel', ['default']), false);
++	});
++
++	test('uses the setting when storage is missing or from an unknown surface', () => {
++		assert.strictEqual(matchesStartupSurface('panel', undefined, 'panel', ['default']), true);
++		assert.strictEqual(matchesStartupSurface('panel', 'old', 'panel', ['default']), true);
++		assert.strictEqual(matchesStartupSurface(undefined, undefined, 'panel', ['default']), false);
++	});
++
++	test('only treats a fresh native open as explicit', () => {
++		assert.strictEqual(openedWithResource(true, StartupKind.NewWindow), true);
++		assert.strictEqual(openedWithResource(true, StartupKind.ReopenedWindow), true);
++		assert.strictEqual(openedWithResource(true, StartupKind.ReloadedWindow), false);
++		assert.strictEqual(openedWithResource(undefined, StartupKind.NewWindow), false);
++	});
++});
+--- a/src/vs/workbench/browser/workbench.ts
++++ b/src/vs/workbench/browser/workbench.ts
+@@ -5,6 +5,7 @@
+ 
+ import './style.js';
+ import { StartupWebview } from './startupWebview.js';
++import { StartupSurface } from './startupSurface.js';
+ import { runWhenWindowIdle } from '../../base/browser/dom.js';
+ import { Event, Emitter, setGlobalLeakWarningThreshold } from '../../base/common/event.js';
+ import { RunOnceScheduler, timeout } from '../../base/common/async.js';
+@@ -64,6 +65,7 @@
+ 	 * Whether to reset the workbench parts layout on startup.
+ 	 */
+ 	resetLayout?: boolean;
++	explicitResource?: boolean;
+ }
+ 
+ export class Workbench extends Layout {
+@@ -171,6 +173,7 @@
+ 				this.registerListeners(lifecycleService, storageService, configurationService, hostService, dialogService);
+ 
+ 				this._register(instantiationService.createInstance(StartupWebview, this.mainContainer));
++				this._register(instantiationService.createInstance(StartupSurface, this.options?.explicitResource));
+ 
+ 				// Render Workbench
+ 				this.renderWorkbench(instantiationService, notificationService, storageService, configurationService);
+--- /dev/null
++++ b/src/vs/workbench/browser/startupSurface.ts
+@@ -0,0 +1,82 @@
++import './media/startupSurface.css';
++import { RunOnceScheduler } from '../../base/common/async.js';
++import { Disposable, DisposableStore, toDisposable } from '../../base/common/lifecycle.js';
++import { CommandsRegistry } from '../../platform/commands/common/commands.js';
++import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
++import { IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
++import { IExtensionStorageService } from '../../platform/extensionManagement/common/extensionStorage.js';
++import { IProductService } from '../../platform/product/common/productService.js';
++import { matchesStartupSurface, openedWithResource, startupSurfaceHandoff, startupSurfaceLoadingMessage } from '../common/startupSurface.js';
++import { IExtensionService } from '../services/extensions/common/extensions.js';
++import { IWorkbenchLayoutService } from '../services/layout/browser/layoutService.js';
++import { ILifecycleService } from '../services/lifecycle/common/lifecycle.js';
++
++export class StartupSurface extends Disposable {
++	constructor(
++		explicitResource: boolean | undefined,
++		@IProductService product: IProductService,
++		@IConfigurationService configuration: IConfigurationService,
++		@IContextKeyService contextKeys: IContextKeyService,
++		@IExtensionStorageService extensionStorage: IExtensionStorageService,
++		@IExtensionService extensionService: IExtensionService,
++		@IWorkbenchLayoutService layout: IWorkbenchLayoutService,
++		@ILifecycleService lifecycle: ILifecycleService,
++	) {
++		super();
++		const surface = product.startupSurface;
++		if (!surface || explicitResource === undefined || openedWithResource(explicitResource, lifecycle.startupKind) || contextKeys.getContextKeyValue('arara.modal.viewType')) {
++			return;
++		}
++		const previous = extensionStorage.getExtensionState(surface.extensionId, true)?.[surface.stateKey];
++		if (!matchesStartupSurface(configuration.getValue(surface.setting), previous, surface.value, surface.alternateValues)) {
++			return;
++		}
++
++		const container = layout.mainContainer;
++		const placeholder = container.ownerDocument.createElement('div');
++		placeholder.className = 'arara-startup-surface-placeholder';
++		placeholder.setAttribute('role', 'status');
++		placeholder.setAttribute('aria-busy', 'true');
++		placeholder.textContent = startupSurfaceLoadingMessage(surface.label);
++		container.appendChild(placeholder);
++		const coverage = this._register(new DisposableStore());
++		coverage.add(toDisposable(() => placeholder.remove()));
++		coverage.add(layout.onDidLayoutMainContainer(() => {
++			placeholder.style.top = `${layout.mainContainerOffset.top}px`;
++		}));
++		let pending = true;
++		let abandoned = false;
++		const release = (opened: boolean) => {
++			if (!pending) {
++				return;
++			}
++			pending = false;
++			abandoned = !opened;
++			coverage.dispose();
++		};
++		coverage.add(CommandsRegistry.registerCommand(startupSurfaceHandoff, (_accessor, viewType?: string) => {
++			if (viewType === undefined || viewType === surface.viewType) {
++				release(viewType !== undefined);
++			}
++		}));
++		this._register(CommandsRegistry.registerCommand('_arara.canRestoreStartupSurface', () => !abandoned));
++		const deadline = coverage.add(new RunOnceScheduler(() => release(false), 5000));
++		deadline.schedule();
++
++		const activate = async () => {
++			const extension = await extensionService.getExtension(surface.extensionId);
++			if (!pending) {
++				return;
++			}
++			if (!extension) {
++				release(false);
++				return;
++			}
++			await extensionService.activateById(extension.identifier, { startup: true, extensionId: extension.identifier, activationEvent: 'startupSurface' });
++			if (!extensionService.getExtensionsStatus()[extension.identifier.value]?.activationTimes) {
++				release(false);
++			}
++		};
++		void activate().catch(() => release(false));
++	}
++}
+--- /dev/null
++++ b/src/vs/workbench/browser/media/startupSurface.css
+@@ -0,0 +1,10 @@
++.monaco-workbench > .arara-startup-surface-placeholder {
++	position: absolute;
++	inset: 0;
++	z-index: 2539;
++	display: grid;
++	place-items: center;
++	color: var(--vscode-editor-foreground);
++	background: var(--vscode-editor-background);
++	font-family: var(--vscode-font-family);
++}
 --- a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
 +++ b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
 @@ -53,7 +53,7 @@
@@ -134,7 +326,28 @@ Touches: src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbenc
  
 --- a/src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts
 +++ b/src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts
-@@ -283,7 +283,9 @@
+@@ -10,10 +10,12 @@
+ import { Emitter, Event } from '../../../../base/common/event.js';
+ import { Iterable } from '../../../../base/common/iterator.js';
+ import { combinedDisposable, Disposable, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
++import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
+ import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
+ import { EditorActivation } from '../../../../platform/editor/common/editor.js';
+ import { createDecorator, IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
+ import { IThemeService } from '../../../../platform/theme/common/themeService.js';
++import { startupSurfaceHandoff } from '../../../common/startupSurface.js';
+ import { GroupIdentifier } from '../../../common/editor.js';
+ import { DiffEditorInput } from '../../../common/editor/diffEditorInput.js';
+ import { EditorInput } from '../../../common/editor/editorInput.js';
+@@ -214,6 +216,7 @@
+ 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
+ 		@IWebviewService private readonly _webviewService: IWebviewService,
+ 		@IContextKeyService private readonly _contextKeyService: IContextKeyService,
++		@ICommandService private readonly _commandService: ICommandService,
+ 	) {
+ 		super();
+ 
+@@ -283,7 +286,9 @@
  		const webview = this._webviewService.createWebviewOverlay(webviewInitInfo);
  		const webviewInput = this._instantiationService.createInstance(WebviewInput, { viewType, name: title, providedId: webviewInitInfo.providedViewType, iconPath }, webview);
  		const blocking = this._contextKeyService.getContextKeyValue('arara.modal.viewType') === webviewInitInfo.providedViewType && !!webviewInitInfo.providedViewType;
@@ -145,6 +358,20 @@ Touches: src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbenc
  		webviewInput.blocking = blocking;
  		webviewInput.overlay = overlay;
  		if (blocking) { webview.container.classList.add('blocking-webview-content'); }
+@@ -294,7 +299,12 @@
+ 			// preserve pre 1.38 behaviour to not make group active when preserveFocus: true
+ 			// but make sure to restore the editor to fix https://github.com/microsoft/vscode/issues/79633
+ 			activation: showOptions.preserveFocus ? EditorActivation.RESTORE : undefined
+-		}, blocking || overlay ? MODAL_GROUP : showOptions.group);
++		}, blocking || overlay ? MODAL_GROUP : showOptions.group).then(pane => {
++			if (pane && surface && CommandsRegistry.getCommand(startupSurfaceHandoff)) {
++				return this._commandService.executeCommand(startupSurfaceHandoff, webviewInitInfo.providedViewType);
++			}
++			return undefined;
++		});
+ 		return webviewInput;
+ 	}
+ 
 --- a/src/vs/workbench/browser/parts/editor/modalEditorPart.ts
 +++ b/src/vs/workbench/browser/parts/editor/modalEditorPart.ts
 @@ -363,6 +363,7 @@
@@ -252,33 +479,36 @@ Touches: src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbenc
  	}
 --- a/src/vs/workbench/electron-browser/window.ts
 +++ b/src/vs/workbench/electron-browser/window.ts
-@@ -27,7 +27,7 @@
+@@ -25,6 +25,7 @@
+ import { IMenuService, MenuId, IMenu, MenuItemAction, MenuRegistry } from '../../platform/actions/common/actions.js';
+ import { ICommandAction } from '../../platform/action/common/action.js';
  import { getFlatActionBarActions } from '../../platform/actions/browser/menuEntryActionViewItem.js';
++import { openedWithResource, startupSurfaceHandoff } from '../common/startupSurface.js';
  import { RunOnceScheduler } from '../../base/common/async.js';
  import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../base/common/lifecycle.js';
--import { LifecyclePhase, ILifecycleService, WillShutdownEvent, ShutdownReason, BeforeShutdownErrorEvent, BeforeShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
-+import { StartupKind, LifecyclePhase, ILifecycleService, WillShutdownEvent, ShutdownReason, BeforeShutdownErrorEvent, BeforeShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
- import { IWorkspaceFolderCreationData } from '../../platform/workspaces/common/workspaces.js';
- import { IIntegrityService } from '../services/integrity/common/integrity.js';
- import { isWindows, isMacintosh } from '../../base/common/platform.js';
-@@ -132,6 +132,8 @@
+ import { LifecyclePhase, ILifecycleService, WillShutdownEvent, ShutdownReason, BeforeShutdownErrorEvent, BeforeShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
+@@ -132,6 +133,8 @@
  		@IContextMenuService contextMenuService: IContextMenuService,
  	) {
  		super(mainWindow, undefined, hostService, nativeEnvironmentService, contextMenuService, layoutService);
-+		this.explicitResource = lifecycleService.startupKind !== StartupKind.ReloadedWindow && !!nativeEnvironmentService.window.explicitResource;
++		this.explicitResource = openedWithResource(nativeEnvironmentService.window.explicitResource, lifecycleService.startupKind);
 +		this._register(CommandsRegistry.registerCommand('_arara.openedWithResource', () => this.explicitResource));
  
  		this.configuredWindowZoomLevel = this.resolveConfiguredWindowZoomLevel();
  
-@@ -1027,7 +1029,15 @@
+@@ -1026,8 +1029,19 @@
+ 			await this.workspaceEditingService.removeFolders(foldersToRemove);
  		}
  	}
- 
-+	private explicitResource = false;
 +
++	private explicitResource = false;
+ 
  	private async onOpenFiles(request: INativeOpenFileRequest): Promise<void> {
 +		if (request.explicitResource) {
 +			this.explicitResource = true;
++			if (CommandsRegistry.getCommand(startupSurfaceHandoff)) {
++				await this.commandService.executeCommand(startupSurfaceHandoff);
++			}
 +			if (CommandsRegistry.getCommand('arara.ui.openResource')) {
 +				await this.commandService.executeCommand('arara.ui.openResource');
 +			}
@@ -286,3 +516,15 @@ Touches: src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbenc
  		const diffMode = !!(request.filesToDiff && (request.filesToDiff.length === 2));
  		const mergeMode = !!(request.filesToMerge && (request.filesToMerge.length === 4));
  
+--- a/src/vs/workbench/electron-browser/desktop.main.ts
++++ b/src/vs/workbench/electron-browser/desktop.main.ts
+@@ -131,7 +131,8 @@
+ 		// Create Workbench
+ 		const workbench = new Workbench(mainWindow.document.body, {
+ 			extraClasses: this.getExtraClasses(),
+-			resetLayout: this.configuration['disable-layout-restore'] === true
++			resetLayout: this.configuration['disable-layout-restore'] === true,
++			explicitResource: !!this.configuration.explicitResource
+ 		}, services.serviceCollection, services.logService);
+ 
+ 		// Listeners

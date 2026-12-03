@@ -1,4 +1,6 @@
 {
+  "Opening {0}…": "Abrindo o {0}…",
+  "Opening…": "Abrindo…",
   "Update": "Atualizar",
   "Updating": "Atualizando",
   "Arara Code {0} is installed. It will close when the AI finishes responding; then reopen Arara Code.": "O Arara Code {0} foi instalado. Ele vai fechar assim que a IA terminar de responder; depois, abra o Arara Code de novo.",

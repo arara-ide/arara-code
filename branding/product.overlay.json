@@ -55,6 +55,15 @@
       "environmentPower"
     ]
   },
+  "startupSurface": {
+    "extensionId": "arara.arara-studio",
+    "viewType": "arara.studio.surface",
+    "label": "Studio",
+    "setting": "arara.startupSurface",
+    "stateKey": "studio.lastSurface",
+    "value": "studio",
+    "alternateValues": ["editor"]
+  },
   "startupWebview": {
     "extensionId": "arara.arara-ai",
     "viewType": "arara.setup",
