@@ -8,13 +8,13 @@ const { setLanguage } = require('../src/i18n');
 
 const update = (id, version) => ({ name: id.slice(6), id, current: '1.0.0', version, url: `https://api.code.app.br/v1/ide/components/download/${'a'.repeat(43)}`, sha256: 'b'.repeat(64), size: 10 });
 
-function harness({ check = { hold: false, updates: [update('arara.arara-ai', '1.3.0'), update('arara.arara-bot', '0.5.0')] }, marker = {}, install, restart, download } = {}) {
+function harness({ check = { hold: false, updates: [update('arara.arara-ai', '1.3.0'), update('arara.arara-studio', '0.2.0')] }, marker = {}, install, restart, download } = {}) {
   const state = { executed: [], busy: [], messages: [], remembered: [], cleanups: 0, downloads: [] };
   const vscode = {
     version: '1.135.0',
     Uri: { file: fsPath => ({ fsPath }) },
     workspace: { getConfiguration: section => ({ inspect: key => (assert.equal(`${section}.${key}`, 'arara.apiUrl'), { defaultValue: 'https://api.code.app.br' }) }) },
-    extensions: { getExtension: id => ({ 'arara.arara-ai': { packageJSON: { version: '1.2.0' } }, 'arara.arara-bot': { packageJSON: { version: '0.4.0' } } })[id] },
+    extensions: { getExtension: id => ({ 'arara.arara-ai': { packageJSON: { version: '1.2.0' } }, 'arara.arara-studio': { packageJSON: { version: '0.1.0' } } })[id] },
     commands: {
       executeCommand: async (id, ...args) => {
         state.executed.push([id, ...args]);
@@ -40,14 +40,14 @@ describe('component updates', () => {
     const { state, run, busy } = harness({ restart: () => new Promise(() => {}) });
     assert.equal(await run(), 'restarting');
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(state.request.installed.map(item => item.version), ['1.2.0', '0.4.0']);
+    assert.deepEqual(state.request.installed.map(item => item.version), ['1.2.0', '0.1.0']);
     assert.equal(state.request.ideVersion, '1.135.06777');
     assert.deepEqual(state.executed, [
       [INSTALL_COMMAND, { fsPath: '/tmp/arara.arara-ai-1.3.0.vsix' }],
-      [INSTALL_COMMAND, { fsPath: '/tmp/arara.arara-bot-0.5.0.vsix' }],
+      [INSTALL_COMMAND, { fsPath: '/tmp/arara.arara-studio-0.2.0.vsix' }],
       [RESTART_EXTENSIONS_COMMAND],
     ]);
-    assert.deepEqual(state.remembered, ['arara.arara-ai', 'arara.arara-bot']);
+    assert.deepEqual(state.remembered, ['arara.arara-ai', 'arara.arara-studio']);
     assert.deepEqual(state.busy, [true]);
     assert.equal(busy.busy, true);
     assert.ok(state.cleanups >= 2);
@@ -73,7 +73,7 @@ describe('component updates', () => {
   });
 
   it('does not reinstall a version that was already applied once', async () => {
-    const { state, run } = harness({ marker: { 'arara.arara-ai': { version: '1.3.0' }, 'arara.arara-bot': { version: '0.5.0' } } });
+    const { state, run } = harness({ marker: { 'arara.arara-ai': { version: '1.3.0' }, 'arara.arara-studio': { version: '0.2.0' } } });
     assert.equal(await run(), 'current');
     assert.deepEqual(state.downloads, []);
     assert.deepEqual(state.busy, []);

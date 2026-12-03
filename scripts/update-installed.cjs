@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { EXTENSIONS, buildExtension, stageExtension } = require('./extension-layout.cjs');
+const { ALL_EXTENSIONS, EXTENSIONS, buildExtension, stageExtension } = require('./extension-layout.cjs');
 
 const APP_NAME = 'Arara Code';
 const APP_ID = 'arara-code';
@@ -55,8 +55,8 @@ function parseArgs(argv) {
     else if (arg === '--help' || arg === '-h') options.help = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
-  const unknown = options.only.filter(name => !EXTENSIONS.includes(name));
-  if (unknown.length || !options.only.length) throw new Error(`--only accepts ${EXTENSIONS.map(name => name.replace('arara-', '')).join(', ')}.`);
+  const unknown = options.only.filter(name => !ALL_EXTENSIONS.includes(name));
+  if (unknown.length || !options.only.length) throw new Error(`--only accepts ${ALL_EXTENSIONS.map(name => name.replace('arara-', '')).join(', ')}.`);
   if (!['production', 'local'].includes(options.environment)) throw new Error('--environment accepts production or local.');
   return options;
 }
@@ -164,11 +164,11 @@ function updateInstalled(options, log = console.log, build = buildExtension) {
 
 const USAGE = `Usage: node scripts/update-installed.cjs [options]
 
-Builds arara-ai, arara-bot and arara-orchestra from the sibling folders and replaces the copies
+Builds ${EXTENSIONS.join(', ')} from the sibling folders and replaces the copies
 embedded in the installed ${APP_NAME} (Linux, macOS and Windows). Each replaced folder is backed up first.
 
   --app <path>           installation folder, .app bundle or resources/app (default: auto-detect)
-  --only ai,bot,orchestra  update only these extensions
+  --only ${ALL_EXTENSIONS.map(name => name.replace('arara-', '')).join(',')}  update only these extensions
   --workspace <path>     folder with the arara-* repositories (default: parent of arara-code)
   --environment <name>   production (default) or local API and panel URLs for arara-ai
   --backup-dir <path>    backups root (default: ~/.arara-code/local-update-backups)

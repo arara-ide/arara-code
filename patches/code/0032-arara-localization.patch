@@ -8,7 +8,7 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 
 --- /dev/null
 +++ b/src/vs/araraNls.ts
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,129 @@
 +/* Copyright (c) Arara Code contributors. Licensed under the MIT License. */
 +const catalogs: Record<string, Record<string, string>> = {
 +	"en": {
@@ -36,7 +36,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Arara": "Arara",
 +		"Open Orchestra": "Open Orchestra",
 +		"Open Arara Bot": "Open Arara Bot",
-+		"Toggle Arara AI": "Toggle Arara AI",
++		"Show Arara Chat": "Show Arara Chat",
++		"Minimize Arara Chat": "Minimize Arara Chat",
 +		"Arara settings": "Arara settings",
 +		"Open Obsidian": "Open Obsidian",
 +		"Sync Obsidian vault": "Sync Obsidian vault",
@@ -47,7 +48,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Show all recent…": "Show all recent…",
 +		"Add to chat": "Add to chat",
 +		"Read Terminal Buffer": "Read Terminal Buffer",
-+		"A newer Arara Code is installed and waits for a restart": "A newer Arara Code is installed and waits for a restart"
++		"A newer Arara Code is installed and waits for a restart": "A newer Arara Code is installed and waits for a restart",
++		"Workspace mode": "Workspace mode"
 +	},
 +	"pt": {
 +		"Update": "Atualizar",
@@ -74,7 +76,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Arara": "Arara",
 +		"Open Orchestra": "Abrir Orquestra",
 +		"Open Arara Bot": "Abrir Arara Bot",
-+		"Toggle Arara AI": "Alternar Arara AI",
++		"Show Arara Chat": "Mostrar Arara Chat",
++		"Minimize Arara Chat": "Minimizar Arara Chat",
 +		"Arara settings": "Configurações do Arara",
 +		"Open Obsidian": "Abrir Obsidian",
 +		"Sync Obsidian vault": "Sincronizar vault do Obsidian",
@@ -85,7 +88,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Show all recent…": "Mostrar todos os recentes…",
 +		"Add to chat": "Adicionar ao chat",
 +		"Read Terminal Buffer": "Ler conteúdo do terminal",
-+		"A newer Arara Code is installed and waits for a restart": "Uma versão mais nova do Arara Code foi instalada e aguarda reinício"
++		"A newer Arara Code is installed and waits for a restart": "Uma versão mais nova do Arara Code foi instalada e aguarda reinício",
++		"Workspace mode": "Modo de trabalho"
 +	},
 +	"es": {
 +		"Update": "Actualizar",
@@ -112,7 +116,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Arara": "Arara",
 +		"Open Orchestra": "Abrir Orquesta",
 +		"Open Arara Bot": "Abrir Arara Bot",
-+		"Toggle Arara AI": "Alternar Arara AI",
++		"Show Arara Chat": "Mostrar Arara Chat",
++		"Minimize Arara Chat": "Minimizar Arara Chat",
 +		"Arara settings": "Configuración de Arara",
 +		"Open Obsidian": "Abrir Obsidian",
 +		"Sync Obsidian vault": "Sincronizar vault de Obsidian",
@@ -123,7 +128,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Show all recent…": "Mostrar todos los recientes…",
 +		"Add to chat": "Añadir al chat",
 +		"Read Terminal Buffer": "Leer contenido del terminal",
-+		"A newer Arara Code is installed and waits for a restart": "Hay una versión más nueva de Arara Code instalada esperando un reinicio"
++		"A newer Arara Code is installed and waits for a restart": "Hay una versión más nueva de Arara Code instalada esperando un reinicio",
++		"Workspace mode": "Modo de trabajo"
 +	}
 +};
 +

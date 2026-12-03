@@ -17,6 +17,7 @@ const LAYOUTS = {
     required: ['dist/extension.js'],
   },
   'arara-bot': {
+    enabled: false,
     source: 'extension',
     build: [
       { cwd: '.', install: ['pnpm', 'install', '--frozen-lockfile'], run: [['pnpm', 'build:server']] },
@@ -33,12 +34,21 @@ const LAYOUTS = {
     dirs: ['media'],
     required: ['dist/extension.js', 'dist/webview/webview.js'],
   },
+  'arara-studio': {
+    source: '.',
+    build: [{ cwd: '.', install: ['npm', 'ci', '--no-audit', '--no-fund'], run: [['npm', 'run', '--silent', 'build']] }],
+    files: ['dist/extension.js'],
+    dirs: ['dist/l10n', 'media'],
+    required: ['dist/extension.js', 'media/studio.js', 'media/studio.css'],
+  },
 };
 
-const EXTENSIONS = Object.keys(LAYOUTS);
+const ALL_EXTENSIONS = Object.keys(LAYOUTS);
+const isExtensionEnabled = name => Object.hasOwn(LAYOUTS, name) && LAYOUTS[name].enabled !== false;
+const EXTENSIONS = ALL_EXTENSIONS.filter(isExtensionEnabled);
 
 function layout(name) {
-  if (!Object.hasOwn(LAYOUTS, name)) throw new Error(`Unknown extension: ${name}. Use ${EXTENSIONS.join(', ')}.`);
+  if (!Object.hasOwn(LAYOUTS, name)) throw new Error(`Unknown extension: ${name}. Use ${ALL_EXTENSIONS.join(', ')}.`);
   return LAYOUTS[name];
 }
 
@@ -87,14 +97,16 @@ function stageExtension(name, repo, dest, environment = 'production') {
   return dest;
 }
 
-module.exports = { EXTENSIONS, LAYOUTS, buildExtension, extensionSource, stageExtension };
+module.exports = { ALL_EXTENSIONS, EXTENSIONS, LAYOUTS, buildExtension, extensionSource, isExtensionEnabled, stageExtension };
 
 if (require.main === module) {
   try {
     const [command, name, repo, dest, environment, ...extra] = process.argv.slice(2);
-    if (command === 'build' && name && repo && !dest) buildExtension(name, path.resolve(repo));
+    if (command === 'active' && !name) console.log(EXTENSIONS.join('\n'));
+    else if (command === 'is-enabled' && name && !repo) process.exitCode = isExtensionEnabled(name) ? 0 : 1;
+    else if (command === 'build' && name && repo && !dest) buildExtension(name, path.resolve(repo));
     else if (command === 'stage' && name && repo && dest && !extra.length) stageExtension(name, path.resolve(repo), path.resolve(dest), environment || 'production');
-    else throw new Error('Usage: node extension-layout.cjs build <arara-ai|arara-bot|arara-orchestra> <repo> | stage <name> <repo> <dest> [production|local]');
+    else throw new Error(`Usage: node extension-layout.cjs active | is-enabled <name> | build <${ALL_EXTENSIONS.join('|')}> <repo> | stage <name> <repo> <dest> [production|local]`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

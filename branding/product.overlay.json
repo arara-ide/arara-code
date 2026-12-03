@@ -42,7 +42,8 @@
     "GitHub.copilot-chat",
     "arara.arara-ai",
     "arara.arara-bot",
-    "arara.arara-orchestra"
+    "arara.arara-orchestra",
+    "arara.arara-studio"
   ],
   "requiredBuiltinExtensions": [
     "arara.arara-ai",

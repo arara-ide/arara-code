@@ -10,6 +10,7 @@ BUILD_DEB="yes"
 ARARA_AI_DIR="${ARARA_AI_DIR:-$( cd "${ROOT}/.." && pwd )/arara-ai}"
 ARARA_BOT_DIR="${ARARA_BOT_DIR:-$( cd "${ROOT}/.." && pwd )/arara-bot}"
 ARARA_ORCHESTRA_DIR="${ARARA_ORCHESTRA_DIR:-$( cd "${ROOT}/.." && pwd )/arara-orchestra}"
+ARARA_STUDIO_DIR="${ARARA_STUDIO_DIR:-$( cd "${ROOT}/.." && pwd )/arara-studio}"
 
 for arg in "$@"; do
   case "${arg}" in
@@ -138,6 +139,21 @@ embed_arara_orchestra() {
   node "${ROOT}/scripts/extension-layout.cjs" stage arara-orchestra "${ARARA_ORCHESTRA_DIR}" "${WORK}/vscode/extensions/arara-orchestra"
 }
 
+embed_arara_studio() {
+  [[ -f "${ARARA_STUDIO_DIR}/package.json" ]] || { echo "! ${ARARA_STUDIO_DIR} não encontrado; build sem o Arara Studio" >&2; return 0; }
+  echo "» Compilando arara-studio…"
+  node "${ROOT}/scripts/extension-layout.cjs" build arara-studio "${ARARA_STUDIO_DIR}"
+  node "${ROOT}/scripts/extension-layout.cjs" stage arara-studio "${ARARA_STUDIO_DIR}" "${WORK}/vscode/extensions/arara-studio"
+}
+
+embed_active_extensions() {
+  local ext
+  while IFS= read -r ext; do
+    [[ -n "${ext}" ]] || continue
+    "embed_${ext//-/_}"
+  done < <(node "${ROOT}/scripts/extension-layout.cjs" active)
+}
+
 embed_arara_update() {
   local src="${ROOT}/extensions/arara-update" dest="${WORK}/vscode/extensions/arara-update"
   echo "» Incluindo arara-update…"
@@ -162,9 +178,7 @@ if [[ "${OS_NAME}" == "linux" ]]; then
   . prepare_vscode.sh
   node "${ROOT}/scripts/tests/terminal-hooks.cjs"
   node "${ROOT}/scripts/prepare-terminal.cjs" "${WORK}/vscode" "${VSCODE_ARCH}"
-  embed_arara_ai
-  embed_arara_bot
-  embed_arara_orchestra
+  embed_active_extensions
   embed_arara_update
   cp "${ROOT}/branding/linux/control.template" vscode/resources/linux/debian/control.template
   (
@@ -194,9 +208,7 @@ if [[ "${OS_NAME}" == "linux" ]]; then
 elif [[ "${OS_NAME}" == "windows" ]]; then
   . version.sh
   . prepare_vscode.sh
-  embed_arara_ai
-  embed_arara_bot
-  embed_arara_orchestra
+  embed_active_extensions
   embed_arara_update
   (
     cd vscode
@@ -220,9 +232,7 @@ elif [[ "${OS_NAME}" == "windows" ]]; then
 else
   . version.sh
   . prepare_vscode.sh
-  embed_arara_ai
-  embed_arara_bot
-  embed_arara_orchestra
+  embed_active_extensions
   embed_arara_update
   (
     cd vscode

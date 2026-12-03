@@ -23,7 +23,8 @@
   "Arara": "Arara",
   "Open Orchestra": "Open Orchestra",
   "Open Arara Bot": "Open Arara Bot",
-  "Toggle Arara AI": "Toggle Arara AI",
+  "Show Arara Chat": "Show Arara Chat",
+  "Minimize Arara Chat": "Minimize Arara Chat",
   "Arara settings": "Arara settings",
   "Open Obsidian": "Open Obsidian",
   "Sync Obsidian vault": "Sync Obsidian vault",
@@ -34,5 +35,6 @@
   "Show all recent…": "Show all recent…",
   "Add to chat": "Add to chat",
   "Read Terminal Buffer": "Read Terminal Buffer",
-  "A newer Arara Code is installed and waits for a restart": "A newer Arara Code is installed and waits for a restart"
+  "A newer Arara Code is installed and waits for a restart": "A newer Arara Code is installed and waits for a restart",
+  "Workspace mode": "Workspace mode"
 }

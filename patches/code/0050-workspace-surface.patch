@@ -1,0 +1,288 @@
+Arara Code: extension-contributed title bar switch and full-window webview surface.
+
+Why a patch: extension APIs cannot insert controls before the menubar, cover the workbench below the title bar while retaining its layout, or distinguish an explicit native open from session restoration.
+Touches: src/vs/workbench/browser/parts/titlebar/titlebarPart.ts src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css src/vs/workbench/contrib/webviewPanel/browser/webviewEditorInput.ts src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts src/vs/workbench/browser/parts/editor/modalEditorPart.ts src/vs/workbench/browser/parts/editor/media/modalEditorPart.css src/vs/platform/windows/electron-main/windowsMainService.ts src/vs/platform/window/common/window.ts src/vs/workbench/services/environment/electron-browser/environmentService.ts src/vs/workbench/electron-browser/window.ts
+
+--- a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
++++ b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+@@ -53,7 +53,7 @@
+ import { createInstantHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
+ import { IBaseActionViewItemOptions } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
+ import { IHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegate.js';
+-import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
++import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
+ import { safeIntl } from '../../../../base/common/date.js';
+ import { IsCompactTitleBarContext, TitleBarVisibleContext } from '../../../common/contextkeys.js';
+ import { ServiceCollection } from '../../../../platform/instantiation/common/serviceCollection.js';
+@@ -484,6 +484,44 @@
+ 			this.appIcon = prepend(this.leftContent, $('a.window-appicon'));
+ 		}
+ 
++		if (!this.isAuxiliary) {
++			const key = 'arara.ui.surfaceSwitch';
++			const keys = new Set([key]);
++			const group = append(this.leftContent, $('div.arara-surface-switch', { role: 'group', 'aria-label': localize('surfaceSwitch', "Workspace mode") }));
++			const commands = this.instantiationService.invokeFunction(accessor => accessor.get(ICommandService));
++			type Item = { label: string; command: string; active: boolean };
++			const readItems = () => this.contextKeyService.getContextKeyValue<Item[]>(key);
++			const buttons = [0, 1].map(index => {
++				const button = append(group, $('button', { type: 'button' }));
++				this._register(addDisposableListener(button, 'click', () => {
++					const item = readItems()?.[index];
++					if (item && !item.active) { void commands.executeCommand(item.command); }
++				}));
++				this._register(addDisposableListener(button, 'keydown', (event: KeyboardEvent) => {
++					if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
++						event.preventDefault();
++						buttons[1 - index].focus();
++					}
++				}));
++				return button;
++			});
++			const update = () => {
++				const items = readItems();
++				group.hidden = !Array.isArray(items) || items.length !== buttons.length || !items.every(item => item && typeof item.label === 'string' && typeof item.command === 'string');
++				if (!group.hidden) {
++					buttons.forEach((button, index) => {
++						const item = items![index];
++						button.textContent = item.label;
++						button.setAttribute('aria-pressed', String(item.active));
++					});
++				}
++			};
++			update();
++			this._register(this.contextKeyService.onDidChangeContext(event => {
++				if (event.affectsSome(keys)) { update(); }
++			}));
++		}
++
+ 		// Draggable region that we can manipulate for #52522
+ 		this.dragRegion = prepend(this.rootContainer, $('div.titlebar-drag-region'));
+ 
+@@ -559,6 +597,7 @@
+ 			}
+ 
+ 			if (isMacintosh && isNative && primaryWindowControlsLocation === 'left') {
++				append(this.leftContent, $('div.window-controls-container.arara-surface-inset'));
+ 				// macOS native: controls are on the left and the container is not needed to make room
+ 				// for something, except for web where a custom menu being supported). not putting the
+ 				// container helps with allowing to move the window when clicking very close to the
+--- a/src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css
++++ b/src/vs/workbench/browser/parts/titlebar/media/titlebarpart.css
+@@ -534,3 +534,52 @@
+ 	width: 12px;
+ 	height: 12px;
+ }
++
++.monaco-workbench .arara-surface-switch:not([hidden]) {
++	position: relative;
++	z-index: 2500;
++	order: 1;
++	display: inline-flex;
++	align-self: center;
++	align-items: center;
++	gap: 2px;
++	padding: 2px;
++	height: clamp(22px, calc(100% - 10px), 26px);
++	box-sizing: border-box;
++	margin-inline: 6px 8px;
++	border: 1px solid var(--vscode-widget-border, transparent);
++	border-radius: var(--vscode-cornerRadius-medium);
++	background: var(--vscode-input-background);
++	-webkit-app-region: no-drag;
++}
++.monaco-workbench .arara-surface-switch button {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	height: 100%;
++	border: 0;
++	padding-inline: 9px;
++	font: inherit;
++	line-height: 1;
++	white-space: nowrap;
++	border-radius: var(--vscode-cornerRadius-small);
++	color: var(--vscode-titleBar-activeForeground);
++	background: transparent;
++	cursor: pointer;
++}
++.monaco-workbench .arara-surface-switch button:hover { background: var(--vscode-toolbar-hoverBackground); }
++.monaco-workbench .arara-surface-switch button[aria-pressed=true] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); font-weight: 500; }
++.monaco-workbench .arara-surface-switch button[aria-pressed=true]:hover { background: var(--vscode-button-hoverBackground); }
++.monaco-workbench .arara-surface-switch button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
++.monaco-workbench:is(.hc-black,.hc-light) .arara-surface-switch { border-color: var(--vscode-contrastBorder); }
++.monaco-workbench:is(.hc-black,.hc-light) .arara-surface-switch button[aria-pressed=true] { outline: 1px solid var(--vscode-contrastActiveBorder); }
++
++.monaco-workbench .arara-surface-inset { pointer-events: none; }
++.monaco-workbench .titlebar-left:not(:has(.arara-surface-switch:not([hidden]))) .arara-surface-inset { display: none; }
++.monaco-workbench.mac .arara-surface-switch:not([hidden]) { margin-inline-start: 8px; }
++.monaco-workbench .part.titlebar.inactive .arara-surface-switch button:not([aria-pressed=true]) { color: var(--vscode-titleBar-inactiveForeground); }
++.monaco-workbench .part.titlebar.inactive .arara-surface-switch button[aria-pressed=true] { opacity: .72; }
++
++@media (prefers-reduced-motion: no-preference) {
++	.monaco-workbench .arara-surface-switch button { transition: background-color 120ms ease-out, color 120ms ease-out; }
++}
+--- a/src/vs/workbench/contrib/webviewPanel/browser/webviewEditorInput.ts
++++ b/src/vs/workbench/contrib/webviewPanel/browser/webviewEditorInput.ts
+@@ -26,6 +26,7 @@
+ 
+ 	public blocking = false;
+ 	public overlay = false;
++	public surface = false;
+ 
+ 	public static typeId = 'workbench.editors.webviewInput';
+ 
+--- a/src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts
++++ b/src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts
+@@ -283,7 +283,9 @@
+ 		const webview = this._webviewService.createWebviewOverlay(webviewInitInfo);
+ 		const webviewInput = this._instantiationService.createInstance(WebviewInput, { viewType, name: title, providedId: webviewInitInfo.providedViewType, iconPath }, webview);
+ 		const blocking = this._contextKeyService.getContextKeyValue('arara.modal.viewType') === webviewInitInfo.providedViewType && !!webviewInitInfo.providedViewType;
+-		const overlay = !blocking && this._contextKeyService.getContextKeyValue('arara.overlayModal.viewType') === webviewInitInfo.providedViewType && !!webviewInitInfo.providedViewType;
++		const surface = !blocking && !!webviewInitInfo.providedViewType && this._contextKeyService.getContextKeyValue('arara.ui.surfaceViewType') === webviewInitInfo.providedViewType;
++		webviewInput.surface = surface;
++		const overlay = surface || !blocking && this._contextKeyService.getContextKeyValue('arara.overlayModal.viewType') === webviewInitInfo.providedViewType && !!webviewInitInfo.providedViewType;
+ 		webviewInput.blocking = blocking;
+ 		webviewInput.overlay = overlay;
+ 		if (blocking) { webview.container.classList.add('blocking-webview-content'); }
+--- a/src/vs/workbench/browser/parts/editor/modalEditorPart.ts
++++ b/src/vs/workbench/browser/parts/editor/modalEditorPart.ts
+@@ -363,6 +363,7 @@
+ 		const updateLabel = () => {
+ 			const activeEditor = editorPart.activeGroup.activeEditor;
+ 			modalElement.classList.toggle('blocking-modal', !!activeEditor?.hasCapability(EditorInputCapabilities.CannotClose));
++			modalElement.classList.toggle('surface-modal', !!(activeEditor as { surface?: boolean } | undefined)?.surface);
+ 			modalElement.classList.toggle('overlay-modal', !!(activeEditor as { overlay?: boolean } | undefined)?.overlay);
+ 			if (activeEditor) {
+ 				const { labelFormat } = editorPart.partOptions;
+--- a/src/vs/workbench/browser/parts/editor/media/modalEditorPart.css
++++ b/src/vs/workbench/browser/parts/editor/media/modalEditorPart.css
+@@ -215,3 +215,12 @@
+ .monaco-modal-editor-block.overlay-modal .modal-editor-part,
+ .monaco-modal-editor-block.overlay-modal .editor-group-container,
+ .monaco-modal-editor-block.overlay-modal .editor-container { background: transparent !important; border: none; box-shadow: none; }
++
++.monaco-modal-editor-block.surface-modal {
++	background: transparent;
++	pointer-events: none;
++}
++.monaco-modal-editor-block.surface-modal .modal-editor-resizable {
++	pointer-events: auto;
++	background: var(--vscode-editor-background);
++}
+--- a/src/vs/platform/windows/electron-main/windowsMainService.ts
++++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
+@@ -65,6 +65,7 @@
+ type RestoreWindowsSetting = 'preserve' | 'all' | 'folders' | 'one' | 'none';
+ 
+ interface IOpenBrowserWindowOptions {
++	readonly explicitWorkspace?: boolean;
+ 	readonly userEnv?: IProcessEnvironment;
+ 	readonly cli?: NativeParsedArgs;
+ 
+@@ -727,12 +728,17 @@
+ 		return { windows: distinct(usedWindows), filesOpenedInWindow };
+ 	}
+ 
++	private hasExplicitResource(openConfig: IOpenConfiguration): boolean {
++		return !!(openConfig.urisToOpen?.length || openConfig.cli._.length || openConfig.cli['folder-uri']?.length || openConfig.cli['file-uri']?.length);
++	}
++
+ 	private doOpenFilesInExistingWindow(configuration: IOpenConfiguration, window: ICodeWindow, filesToOpen?: IFilesToOpen): ICodeWindow {
+ 		this.logService.trace('windowsManager#doOpenFilesInExistingWindow', { filesToOpen });
+ 
+ 		this.focusMainOrChildWindow(window); // make sure window or any of the children has focus
+ 
+ 		const params: INativeOpenFileRequest = {
++			explicitResource: this.hasExplicitResource(configuration) || !!filesToOpen,
+ 			filesToOpenOrCreate: filesToOpen?.filesToOpenOrCreate,
+ 			filesToDiff: filesToOpen?.filesToDiff,
+ 			filesToMerge: filesToOpen?.filesToMerge,
+@@ -811,6 +817,7 @@
+ 
+ 		return this.openInBrowserWindow({
+ 			workspace: folderOrWorkspace.workspace,
++			explicitWorkspace: this.hasExplicitResource(openConfig),
+ 			userEnv: openConfig.userEnv,
+ 			cli: openConfig.cli,
+ 			initialStartup: openConfig.initialStartup,
+@@ -1586,6 +1593,7 @@
+ 
+ 			product,
+ 			isInitialStartup: options.initialStartup,
++			explicitResource: options.explicitWorkspace || !!options.filesToOpen,
+ 			perfMarks: getMarks(),
+ 			os: { release: release(), hostname: hostname(), arch: arch() },
+ 
+--- a/src/vs/platform/window/common/window.ts
++++ b/src/vs/platform/window/common/window.ts
+@@ -422,6 +422,7 @@
+  * Additional context for the request on native only.
+  */
+ export interface INativeOpenFileRequest extends IOpenFileRequest {
++	explicitResource?: boolean;
+ 	readonly termProgram?: string;
+ 	readonly filesToWait?: IPathsToWaitForData;
+ }
+@@ -483,6 +484,7 @@
+ 	workspace?: IWorkspaceIdentifier | ISingleFolderWorkspaceIdentifier;
+ 
+ 	isInitialStartup?: boolean;
++	explicitResource?: boolean;
+ 	logLevel: LogLevel;
+ 	loggers: UriDto<ILoggerResource>[];
+ 
+--- a/src/vs/workbench/services/environment/electron-browser/environmentService.ts
++++ b/src/vs/workbench/services/environment/electron-browser/environmentService.ts
+@@ -32,6 +32,7 @@
+ 		maximized?: boolean;
+ 		accessibilitySupport?: boolean;
+ 		isInitialStartup?: boolean;
++		explicitResource?: boolean;
+ 		isCodeCaching?: boolean;
+ 		perfMarks: PerformanceMark[];
+ 	};
+@@ -95,6 +96,7 @@
+ 			accessibilitySupport: this.configuration.accessibilitySupport,
+ 			perfMarks: this.configuration.perfMarks,
+ 			isInitialStartup: this.configuration.isInitialStartup,
++			explicitResource: this.configuration.explicitResource,
+ 			isCodeCaching: typeof this.configuration.codeCachePath === 'string'
+ 		};
+ 	}
+--- a/src/vs/workbench/electron-browser/window.ts
++++ b/src/vs/workbench/electron-browser/window.ts
+@@ -27,7 +27,7 @@
+ import { getFlatActionBarActions } from '../../platform/actions/browser/menuEntryActionViewItem.js';
+ import { RunOnceScheduler } from '../../base/common/async.js';
+ import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../base/common/lifecycle.js';
+-import { LifecyclePhase, ILifecycleService, WillShutdownEvent, ShutdownReason, BeforeShutdownErrorEvent, BeforeShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
++import { StartupKind, LifecyclePhase, ILifecycleService, WillShutdownEvent, ShutdownReason, BeforeShutdownErrorEvent, BeforeShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
+ import { IWorkspaceFolderCreationData } from '../../platform/workspaces/common/workspaces.js';
+ import { IIntegrityService } from '../services/integrity/common/integrity.js';
+ import { isWindows, isMacintosh } from '../../base/common/platform.js';
+@@ -132,6 +132,8 @@
+ 		@IContextMenuService contextMenuService: IContextMenuService,
+ 	) {
+ 		super(mainWindow, undefined, hostService, nativeEnvironmentService, contextMenuService, layoutService);
++		this.explicitResource = lifecycleService.startupKind !== StartupKind.ReloadedWindow && !!nativeEnvironmentService.window.explicitResource;
++		this._register(CommandsRegistry.registerCommand('_arara.openedWithResource', () => this.explicitResource));
+ 
+ 		this.configuredWindowZoomLevel = this.resolveConfiguredWindowZoomLevel();
+ 
+@@ -1027,7 +1029,15 @@
+ 		}
+ 	}
+ 
++	private explicitResource = false;
++
+ 	private async onOpenFiles(request: INativeOpenFileRequest): Promise<void> {
++		if (request.explicitResource) {
++			this.explicitResource = true;
++			if (CommandsRegistry.getCommand('arara.ui.openResource')) {
++				await this.commandService.executeCommand('arara.ui.openResource');
++			}
++		}
+ 		const diffMode = !!(request.filesToDiff && (request.filesToDiff.length === 2));
+ 		const mergeMode = !!(request.filesToMerge && (request.filesToMerge.length === 4));
+ 

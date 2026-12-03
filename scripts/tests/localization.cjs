@@ -30,6 +30,18 @@ for (const [locale, key] of [['pt-BR', 'Read Terminal Buffer'], ['es-MX', 'Read 
 }
 assert.match(patch, /message = localizeAraraMessage\(originalMessage\)/);
 
+for (const [locale, orchestra, show, minimize] of [
+  ['en', 'Open Orchestra', 'Show Arara Chat', 'Minimize Arara Chat'],
+  ['pt-BR', 'Abrir Orquestra', 'Mostrar Arara Chat', 'Minimizar Arara Chat'],
+  ['es-MX', 'Abrir Orquesta', 'Mostrar Arara Chat', 'Minimizar Arara Chat'],
+]) {
+  const localize = vm.runInNewContext(source + '; localizeAraraMessage', { _VSCODE_NLS_LANGUAGE: locale });
+  assert.equal(localize('Arara'), 'Arara');
+  assert.equal(localize('Open Orchestra'), orchestra);
+  assert.equal(localize('Show Arara Chat'), show);
+  assert.equal(localize('Minimize Arara Chat'), minimize);
+}
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arara-localization-check-'));
 try {
   const relativePatch = 'patches/code/0032-arara-localization.patch';
@@ -70,3 +82,8 @@ try {
   generate('--check');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log('PASS: core locales, LF/CRLF checks, stale patch rejection and Git autocrlf checkout.');
+
+for (const [locale, label] of [['pt', 'Modo de trabalho'], ['en', 'Workspace mode'], ['es', 'Modo de trabajo']]) {
+  const localize = vm.runInNewContext(source + '; localizeAraraMessage', { _VSCODE_NLS_LANGUAGE: locale });
+  assert.equal(localize('Workspace mode'), label);
+}

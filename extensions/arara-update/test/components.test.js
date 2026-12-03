@@ -10,16 +10,20 @@ const { apiOrigin, componentUpdates, componentsQuery, engineSatisfied, installed
 const { ComponentDownloads } = require('../src/component-updates');
 
 const token = 'a'.repeat(43);
-const installed = [{ name: 'arara-ai', id: 'arara.arara-ai', version: '1.2.0' }, { name: 'arara-bot', id: 'arara.arara-bot', version: '0.4.0' }];
+const installed = [{ name: 'arara-ai', id: 'arara.arara-ai', version: '1.2.0' }, { name: 'arara-studio', id: 'arara.arara-studio', version: '0.1.0' }];
 const entry = (over = {}) => ({ name: 'arara-ai', current: '1.2.0', latest: '1.3.0', engine: '^1.134.0', updateAvailable: true, download: { url: `/v1/ide/components/download/${token}`, sha256: 'b'.repeat(64), size: 10, expiresAt: '2026-11-26T12:10:00Z' }, ...over });
 const options = { origin: 'https://api.code.app.br', vscodeVersion: '1.135.0' };
 
 describe('component versions', () => {
   it('reports only valid running versions of known components', () => {
-    const extensions = { 'arara.arara-ai': { packageJSON: { version: '1.2.0' } }, 'arara.arara-bot': { packageJSON: { version: 'dev' } } };
+    const extensions = {
+      'arara.arara-ai': { packageJSON: { version: '1.2.0' } },
+      'arara.arara-bot': { packageJSON: { version: '0.4.0' } },
+      'arara.arara-studio': { packageJSON: { version: 'dev' } },
+    };
     const found = installedComponents(id => extensions[id]);
     assert.deepEqual(found, [{ name: 'arara-ai', id: 'arara.arara-ai', version: '1.2.0' }]);
-    assert.equal(componentsQuery(installed), 'arara-ai@1.2.0,arara-bot@0.4.0');
+    assert.equal(componentsQuery(installed), 'arara-ai@1.2.0,arara-studio@0.1.0');
   });
 
   it('uses only the user or default API URL and refuses insecure remote hosts', () => {
@@ -44,7 +48,7 @@ describe('component versions', () => {
   });
 
   it('returns verified absolute download links for newer compatible components', () => {
-    const result = componentUpdates({ updateAvailable: false, components: [entry(), { ...entry({ name: 'arara-bot', latest: '0.4.0', updateAvailable: false, download: null }) }] }, installed, options);
+    const result = componentUpdates({ updateAvailable: false, components: [entry(), { ...entry({ name: 'arara-studio', latest: '0.1.0', updateAvailable: false, download: null }) }] }, installed, options);
     assert.deepEqual(result, { hold: false, updates: [{ name: 'arara-ai', id: 'arara.arara-ai', current: '1.2.0', version: '1.3.0', url: `https://api.code.app.br/v1/ide/components/download/${token}`, sha256: 'b'.repeat(64), size: 10 }] });
   });
 
@@ -62,7 +66,7 @@ describe('component versions', () => {
   });
 
   it('skips versions already installed once to avoid restart loops', () => {
-    const updates = [{ id: 'arara.arara-ai', version: '1.3.0' }, { id: 'arara.arara-bot', version: '0.5.0' }];
+    const updates = [{ id: 'arara.arara-ai', version: '1.3.0' }, { id: 'arara.arara-studio', version: '0.2.0' }];
     assert.deepEqual(pendingInstalls(updates, { 'arara.arara-ai': { version: '1.3.0' } }), [updates[1]]);
     assert.deepEqual(pendingInstalls(updates, { 'arara.arara-ai': { version: '1.2.9' } }), updates);
   });
@@ -80,7 +84,7 @@ describe('ComponentDownloads', () => {
     const calls = [];
     const downloads = new ComponentDownloads(dir, async url => { calls.push(url); return Response.json({ updateAvailable: false, components: [entry()] }); });
     const result = await downloads.check({ origin: options.origin, ideVersion: '1.135.06777', vscodeVersion: '1.135.0', installed, signal: new AbortController().signal });
-    assert.equal(calls[0], 'https://api.code.app.br/v1/ide/version?current=1.135.06777&components=arara-ai%401.2.0%2Carara-bot%400.4.0');
+    assert.equal(calls[0], 'https://api.code.app.br/v1/ide/version?current=1.135.06777&components=arara-ai%401.2.0%2Carara-studio%400.1.0');
     assert.equal(result.updates.length, 1);
     await assert.rejects(new ComponentDownloads(dir, async () => new Response('', { status: 503 })).check({ origin: options.origin, ideVersion: '1', vscodeVersion: '1.135.0', installed, signal: new AbortController().signal }), /HTTP 503/);
   });
