@@ -38,14 +38,21 @@ try {
   const source = fs.readFileSync(path.join(dir, file), 'utf8');
   const menus = new Map();
   const compatibility = new Map();
+  const viewItems = new Map();
+  class SubmenuItemAction {}
+  class SubmenuEntryActionViewItem {}
   const MenuId = class {
     constructor(id) { this.id = id; }
   };
   for (const name of ['LayoutControlMenu', 'MenubarViewMenu', 'MenubarPreferencesMenu', 'GlobalActivity']) MenuId[name] = new MenuId(name);
-  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace('@IContextKeyService ', '')), {
+  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace(/@(IContextKeyService|IActionViewItemService) /g, '')), {
     Codicon: { sparkle: 'sparkle' },
+    Disposable: class { _register() {} },
+    ThemeIcon: { asClassNameArray: icon => ['codicon', `codicon-${icon}`] },
     localize: (_, title) => title,
     MenuId,
+    SubmenuItemAction,
+    SubmenuEntryActionViewItem,
     MenuRegistry: {
       appendMenuItem(menu, item) {
         if (!menus.has(menu)) menus.set(menu, []);
@@ -53,13 +60,20 @@ try {
       },
     },
     ContextKeyExpr: {
-      and: (...conditions) => state => conditions.every(condition => condition(state)),
+      and: (...conditions) => state => conditions.filter(Boolean).every(condition => condition(state)),
       or: (...conditions) => state => conditions.some(condition => condition(state)),
+      not: key => state => !state[key],
       has: key => state => Boolean(state[key]),
     },
     IsAuxiliaryWindowContext: { negate: () => state => !state.auxiliary },
     WorkbenchPhase: { BlockRestore: 1 },
-    registerWorkbenchContribution2: (_, Contribution) => new Contribution({ createKey: (key, value) => compatibility.set(key, value) }),
+    registerWorkbenchContribution2: (_, Contribution) => new Contribution(
+      { createKey: (key, value) => compatibility.set(key, value) },
+      { register: (menu, actionId, factory) => {
+        assert.equal(menu, MenuId.LayoutControlMenu);
+        viewItems.set(actionId, factory);
+      } },
+    ),
   });
   const [titleEntry] = menus.get(MenuId.LayoutControlMenu);
   const [viewEntry] = menus.get(MenuId.MenubarViewMenu);
@@ -75,12 +89,17 @@ try {
     'arara.ui.titleLauncher3': 'Orchestra',
     'arara.obsidian.available': true,
   };
-  const panels = ['arara.ui.titleLauncher3.run', 'arara.ui.titleLauncher2.run', 'arara.ui.titleLauncher.run'];
+  const panels = ['arara.ui.titleLauncher3.run', 'arara.ui.titleLauncher.run'];
   const obsidian = ['arara.obsidian.open', 'arara.obsidian.sync', 'arara.obsidian.export', 'arara.obsidian.import'];
   const actions = (state) => visible(titleEntry.submenu, state).map(item => item.command.id);
   assert.deepEqual(actions(configured), [...panels, ...obsidian, 'arara.openSettings']);
-  assert.deepEqual(visible(titleEntry.submenu, configured).slice(0, 3).map(item => item.command.title), ['Open Orchestra', 'Open Arara Bot', 'Toggle Arara AI']);
-  assert.deepEqual(actions({ 'arara.ui.titleLauncher2': 'Bots' }), ['arara.ui.titleLauncher2.run']);
+  assert.deepEqual(visible(titleEntry.submenu, configured).slice(0, panels.length).map(item => item.command.title), ['Open Orchestra', 'Show Arara Chat']);
+  const activeChat = visible(titleEntry.submenu, { ...configured, 'arara.ui.titleLauncher.active': true }).filter(item => item.command.id === panels[1]);
+  assert.deepEqual(activeChat.map(item => [item.command.title, item.command.tooltip]), [['Minimize Arara Chat', 'Minimize Arara Chat']]);
+  const botOnly = { 'arara.ui.titleLauncher2': 'Bots' };
+  assert.deepEqual(actions(botOnly), []);
+  assert.equal(visible(MenuId.LayoutControlMenu, botOnly).length, 0);
+  assert.equal(visible(MenuId.MenubarViewMenu, botOnly).length, 0);
   assert.deepEqual(actions({ 'arara.obsidian.available': true }), obsidian);
   assert.deepEqual(actions({}), []);
   assert.equal(visible(MenuId.LayoutControlMenu, {}).length, 0);
@@ -89,6 +108,18 @@ try {
   for (const menu of [MenuId.MenubarPreferencesMenu, MenuId.GlobalActivity]) {
     assert.equal(visible(menu, configured)[0].command.id, 'arara.openSettings');
   }
+  assert.equal(viewItems.size, 1);
+  const factory = viewItems.get(`submenuitem.${titleEntry.submenu.id}`);
+  const submenuAction = new SubmenuItemAction();
+  const instantiation = { createInstance: (ViewItem, action, options) => {
+    assert.equal(ViewItem, SubmenuEntryActionViewItem);
+    assert.equal(action, submenuAction);
+    assert.deepEqual([...options.classNames], ['codicon', 'codicon-sparkle', 'arara-title-launcher']);
+    assert.equal(options.hoverDelegate, 'titlebar');
+    return ViewItem;
+  } };
+  assert.equal(factory(submenuAction, { hoverDelegate: 'titlebar' }, instantiation), SubmenuEntryActionViewItem);
+  assert.equal(factory({}, {}, instantiation), undefined);
   assert.deepEqual([...compatibility], [['arara.ui.titleLauncher2Available', true], ['arara.ui.titleLauncher3Available', true]]);
   assert.ok(!fs.readdirSync(path.join(root, 'patches/code')).some(name => name.includes('aux-bar-launcher')), 'the side bar header has no launcher');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -99,3 +130,9 @@ execFileSync(process.execPath, [path.join(__dirname, 'terminal-renderer.cjs')], 
 execFileSync(process.execPath, [path.join(__dirname, 'console-logger-eio.cjs')], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(__dirname, 'git-autofetch.cjs')], { stdio: 'inherit' });
 console.log(`PASS: ${count} patches, invalid hunk regressions and actual launcher source applied by Git.`);
+
+const surfacePatch = fs.readFileSync(path.join(root, 'patches/code/0050-workspace-surface.patch'), 'utf8');
+assert.match(surfacePatch, /arara\.ui\.surfaceSwitch/);
+assert.match(surfacePatch, /arara\.ui\.surfaceViewType/);
+assert.match(surfacePatch, /aria-pressed/);
+assert.doesNotMatch(surfacePatch, /^\+.*arara\.studio/m);

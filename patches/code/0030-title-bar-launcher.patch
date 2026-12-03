@@ -1,8 +1,9 @@
 Arara Code: agrupa os lançadores na barra de título e no menu Exibir.
 
-O submenu usa os menus e a toolbar nativos. Os slots e comandos existentes
-continuam sob controle das extensões. O menu Exibir mantém acesso com a
-toolbar escondida. Obsidian e configurações ficam em grupos secundários.
+O submenu usa os menus e a toolbar nativos. O botão do topo compartilha o
+estilo primário de Atualizar. O menu Exibir mantém acesso com a toolbar
+escondida. O slot do Bot fica oculto e seu comando continua na extensão.
+Obsidian e configurações ficam em grupos secundários.
 
 Why a patch: MenuId.LayoutControlMenu não está exposto aos manifestos nem
 às APIs proposed. O core só registra os menus e mantém o gancho de
@@ -11,23 +12,29 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.contribution.ts
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,89 @@
 +import { Codicon } from '../../../../base/common/codicons.js';
++import { Disposable } from '../../../../base/common/lifecycle.js';
++import { ThemeIcon } from '../../../../base/common/themables.js';
 +import { localize } from '../../../../nls.js';
-+import { MenuId, MenuRegistry } from '../../../../platform/actions/common/actions.js';
++import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
++import { SubmenuEntryActionViewItem } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
++import { MenuId, MenuRegistry, SubmenuItemAction } from '../../../../platform/actions/common/actions.js';
 +import { ContextKeyExpr, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 +import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 +import { IsAuxiliaryWindowContext } from '../../../common/contextkeys.js';
 +
 +const launcherMenu = new MenuId('AraraTitleLauncher');
++const launcherIcon = Codicon.sparkle;
 +const aiLauncher = 'arara.ui.titleLauncher';
 +const botLauncher = 'arara.ui.titleLauncher2';
 +const orchestraLauncher = 'arara.ui.titleLauncher3';
 +
++const visibilityKey = aiLauncher + '.active';
 +const launchers = [
 +	{ key: orchestraLauncher, title: localize('arara.ui.titleLauncher3', "Open Orchestra") },
-+	{ key: botLauncher, title: localize('arara.ui.titleLauncher2', "Open Arara Bot") },
-+	{ key: aiLauncher, title: localize('arara.ui.titleLauncher', "Toggle Arara AI") },
++	{ key: aiLauncher, title: localize('arara.ui.titleLauncher.show', "Show Arara Chat"), when: ContextKeyExpr.not(visibilityKey) },
++	{ key: aiLauncher, title: localize('arara.ui.titleLauncher.minimize', "Minimize Arara Chat"), when: ContextKeyExpr.has(visibilityKey) },
 +];
 +
 +const obsidianAvailable = ContextKeyExpr.has('arara.obsidian.available');
@@ -38,7 +45,7 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +
 +MenuRegistry.appendMenuItem(MenuId.LayoutControlMenu, {
 +	...submenu,
-+	icon: Codicon.sparkle,
++	icon: launcherIcon,
 +	when: ContextKeyExpr.and(IsAuxiliaryWindowContext.negate(), hasActions),
 +	group: 'navigation',
 +	order: -2,
@@ -50,10 +57,10 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +	group: '9_arara',
 +});
 +
-+for (const [order, { key, title }] of launchers.entries()) {
++for (const [order, { key, title, when }] of launchers.entries()) {
 +	MenuRegistry.appendMenuItem(launcherMenu, {
-+		command: { id: `${key}.run`, title },
-+		when: ContextKeyExpr.has(key),
++		command: { id: `${key}.run`, title, tooltip: title },
++		when: ContextKeyExpr.and(ContextKeyExpr.has(key), when),
 +		group: '1_panels',
 +		order,
 +	});
@@ -73,10 +80,21 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +	MenuRegistry.appendMenuItem(menu, { command: settings, when: aiAvailable, group: '2_configuration', order: 2.5 });
 +}
 +
-+class AraraTitleLauncherContribution implements IWorkbenchContribution {
++class AraraTitleLauncherContribution extends Disposable implements IWorkbenchContribution {
 +	static readonly ID = 'workbench.contrib.araraTitleLauncher';
 +
-+	constructor(@IContextKeyService contextKeyService: IContextKeyService) {
++	constructor(
++		@IContextKeyService contextKeyService: IContextKeyService,
++		@IActionViewItemService actionViewItemService: IActionViewItemService,
++	) {
++		super();
++		this._register(actionViewItemService.register(MenuId.LayoutControlMenu, `submenuitem.${launcherMenu.id}`, (action, options, instantiationService) =>
++			action instanceof SubmenuItemAction ? instantiationService.createInstance(SubmenuEntryActionViewItem, action, {
++				...options,
++				classNames: [...ThemeIcon.asClassNameArray(launcherIcon), 'arara-title-launcher'],
++			}) : undefined
++		));
++
 +		for (const key of [botLauncher, orchestraLauncher]) {
 +			contextKeyService.createKey(`${key}Available`, true);
 +		}

@@ -6,6 +6,7 @@ VSCODE="${ROOT}/.work/vscodium/vscode"
 EXT_DIR="${ARARA_AI_DIR:-$( cd "${ROOT}/.." && pwd )/arara-ai}"
 BOT_DIR="${ARARA_BOT_DIR:-$( cd "${ROOT}/.." && pwd )/arara-bot}"
 ORCH_DIR="${ARARA_ORCHESTRA_DIR:-$( cd "${ROOT}/.." && pwd )/arara-orchestra}"
+STUDIO_DIR="${ARARA_STUDIO_DIR:-$( cd "${ROOT}/.." && pwd )/arara-studio}"
 DEV_ENVIRONMENT="local"
 ENVIRONMENT_SELECTED=""
 RESET_PROFILE=false
@@ -133,24 +134,38 @@ else
   echo "! ${EXT_DIR} não encontrado; abrindo sem a extensão arara-ai." >&2
 fi
 
-if [[ -f "${BOT_DIR}/extension/package.json" ]]; then
-  if [[ ! -s "${BOT_DIR}/extension/server/index.js" || "${ARARA_BOT_REBUILD:-0}" == 1 ]]; then
-    echo "» Compilando arara-bot (servidor)…"
-    ( cd "${BOT_DIR}" && { [[ -d node_modules ]] || pnpm install --frozen-lockfile >/dev/null; } && pnpm build:server >/dev/null )
-    ( cd "${BOT_DIR}/extension" && npm run --silent stage )
+if node "${ROOT}/scripts/extension-layout.cjs" is-enabled arara-bot; then
+  if [[ -f "${BOT_DIR}/extension/package.json" ]]; then
+    if [[ ! -s "${BOT_DIR}/extension/server/index.js" || "${ARARA_BOT_REBUILD:-0}" == 1 ]]; then
+      echo "» Compilando arara-bot (servidor)…"
+      ( cd "${BOT_DIR}" && { [[ -d node_modules ]] || pnpm install --frozen-lockfile >/dev/null; } && pnpm build:server >/dev/null )
+      ( cd "${BOT_DIR}/extension" && npm run --silent stage )
+    fi
+    ( cd "${BOT_DIR}/extension" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null; } && npm run --silent build >/dev/null )
+    EXT_ARGS+=("--extensionDevelopmentPath=${BOT_DIR}/extension")
+  else
+    echo "! ${BOT_DIR} não encontrado; abrindo sem o Arara Bot." >&2
   fi
-  ( cd "${BOT_DIR}/extension" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null; } && npm run --silent build >/dev/null )
-  EXT_ARGS+=("--extensionDevelopmentPath=${BOT_DIR}/extension")
-else
-  echo "! ${BOT_DIR} não encontrado; abrindo sem o Arara Bot." >&2
 fi
 
-if [[ -f "${ORCH_DIR}/package.json" ]]; then
-  echo "» Buildando arara-orchestra…"
-  ( cd "${ORCH_DIR}" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null; } && npm run --silent build >/dev/null )
-  EXT_ARGS+=("--extensionDevelopmentPath=${ORCH_DIR}")
-else
-  echo "! ${ORCH_DIR} não encontrado; abrindo sem a Orquestra." >&2
+if node "${ROOT}/scripts/extension-layout.cjs" is-enabled arara-orchestra; then
+  if [[ -f "${ORCH_DIR}/package.json" ]]; then
+    echo "» Buildando arara-orchestra…"
+    ( cd "${ORCH_DIR}" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null; } && npm run --silent build >/dev/null )
+    EXT_ARGS+=("--extensionDevelopmentPath=${ORCH_DIR}")
+  else
+    echo "! ${ORCH_DIR} não encontrado; abrindo sem a Orquestra." >&2
+  fi
+fi
+
+if node "${ROOT}/scripts/extension-layout.cjs" is-enabled arara-studio; then
+  if [[ -f "${STUDIO_DIR}/package.json" ]]; then
+    echo "» Buildando arara-studio…"
+    ( cd "${STUDIO_DIR}" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund >/dev/null; } && npm run --silent build >/dev/null )
+    EXT_ARGS+=("--extensionDevelopmentPath=${STUDIO_DIR}")
+  else
+    echo "! ${STUDIO_DIR} não encontrado; abrindo sem o Arara Studio." >&2
+  fi
 fi
 
 UPDATE_DIR="${ROOT}/extensions/arara-update"

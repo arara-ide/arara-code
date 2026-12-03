@@ -25,7 +25,7 @@ Arara Code: botão "Atualizar" no topo e reinício automático quando o .deb nov
     versão nova do arara-ai, arara-bot ou arara-orchestra; espera as mesmas context
     keys arara.*.running ficarem desligadas e aplica as versões pendentes pelo
     gerenciador de extensões, que reinicia só o extension host.
-- media/araraUpdate.css (novo): estilo de botão para o item com texto.
+- media/araraUpdate.css (novo): estilo de botão primário compartilhado com o menu Arara.
 - workbench.desktop.main.ts: importa a contribution (só desktop).
 
 Why a patch: extensão não põe item no LayoutControlMenu nem desenha botão com texto
@@ -261,21 +261,26 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraUpdate.contributio
 +registerWorkbenchContribution2(AraraUpdateContribution.ID, AraraUpdateContribution, WorkbenchPhase.Eventually);
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/media/araraUpdate.css
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,32 @@
 +.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label {
 +	display: flex;
 +	align-items: center;
 +	gap: 4px;
 +	width: auto;
 +	padding: 0 8px;
-+	border-radius: 4px;
 +	font-size: 12px;
 +	white-space: nowrap;
++}
++
++.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label,
++.monaco-workbench .part.titlebar .titlebar-right .action-toolbar-container .action-item .action-label.arara-title-launcher {
++	border-radius: var(--vscode-cornerRadius-medium);
 +	color: var(--vscode-button-foreground);
 +	background-color: var(--vscode-button-background);
 +}
 +
-+.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label:hover {
++.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label:hover,
++.monaco-workbench .part.titlebar .titlebar-right .action-toolbar-container .action-item .action-label.arara-title-launcher:hover {
 +	background-color: var(--vscode-button-hoverBackground);
 +}
 +

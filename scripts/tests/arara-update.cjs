@@ -3,11 +3,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { EXTENSIONS } = require('../extension-layout.cjs');
+const { ALL_EXTENSIONS, EXTENSIONS, isExtensionEnabled } = require('../extension-layout.cjs');
+const { ALL_COMPONENTS, COMPONENTS } = require('../../extensions/arara-update/src/components');
 const { builtInExtensionsEnabledWithAutoUpdates } = require('../../branding/product.overlay.json');
 
 const root = path.resolve(__dirname, '../..');
 const extension = path.join(root, 'extensions/arara-update');
+assert.deepEqual(
+  ALL_COMPONENTS.map(component => ({ name: component.name, id: component.id, enabled: component.enabled })),
+  ALL_EXTENSIONS.map(name => ({ name, id: `arara.${name}`, enabled: isExtensionEnabled(name) })),
+  'arara-update component flags must match extension-layout.cjs',
+);
+assert.deepEqual(COMPONENTS.map(component => component.name), EXTENSIONS, 'active update components must match active extensions');
 for (const name of EXTENSIONS) assert.ok(builtInExtensionsEnabledWithAutoUpdates?.includes(`arara.${name}`), `stable must allow builtin updates for ${name}`);
 const tests = fs.readdirSync(path.join(extension, 'test')).filter(name => name.endsWith('.test.js')).map(name => path.join(extension, 'test', name));
 assert.ok(tests.length > 0, 'arara-update must have unit tests');

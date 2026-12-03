@@ -2,11 +2,13 @@
 
 const { newerVersion, versionPattern } = require('./version');
 
-const COMPONENTS = [
-  { name: 'arara-ai', id: 'arara.arara-ai' },
-  { name: 'arara-bot', id: 'arara.arara-bot' },
-  { name: 'arara-orchestra', id: 'arara.arara-orchestra' },
+const ALL_COMPONENTS = [
+  { name: 'arara-ai', id: 'arara.arara-ai', enabled: true },
+  { name: 'arara-bot', id: 'arara.arara-bot', enabled: false },
+  { name: 'arara-orchestra', id: 'arara.arara-orchestra', enabled: true },
+  { name: 'arara-studio', id: 'arara.arara-studio', enabled: true },
 ];
+const COMPONENTS = ALL_COMPONENTS.filter(component => component.enabled).map(({ name, id }) => ({ name, id }));
 const DEFAULT_API_URL = 'https://api.code.app.br';
 const DOWNLOAD_PATH = /^\/v1\/ide\/components\/download\/[\w-]{43}$/;
 const MAX_COMPONENT_BYTES = 300 * 1024 * 1024;
@@ -61,4 +63,4 @@ function pendingInstalls(updates, marker) {
   return updates.filter(update => marker?.[update.id]?.version !== update.version);
 }
 
-module.exports = { COMPONENTS, DEFAULT_API_URL, MAX_COMPONENT_BYTES, apiOrigin, componentUpdates, componentsQuery, engineSatisfied, installedComponents, pendingInstalls };
+module.exports = { ALL_COMPONENTS, COMPONENTS, DEFAULT_API_URL, MAX_COMPONENT_BYTES, apiOrigin, componentUpdates, componentsQuery, engineSatisfied, installedComponents, pendingInstalls };

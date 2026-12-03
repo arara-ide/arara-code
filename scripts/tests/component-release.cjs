@@ -21,6 +21,9 @@ test('componentManifest validates the staged manifest', () => {
     const manifest = componentManifest('arara-ai', dir);
     assert.equal(manifest.version, '1.2.3');
 
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ publisher: 'arara', name: 'arara-studio', version: '0.1.0', engines: { vscode: '^1.134.0' } }));
+    assert.equal(componentManifest('arara-studio', dir).version, '0.1.0');
+
     assert.throws(() => componentManifest('unknown-ext', dir), /Unknown component/);
 
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ publisher: 'other', name: 'arara-ai', version: '1.2.3', engines: { vscode: '^1.134.0' } }));

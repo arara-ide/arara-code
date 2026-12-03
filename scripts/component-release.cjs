@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { EXTENSIONS } = require('./extension-layout.cjs');
+const { ALL_EXTENSIONS } = require('./extension-layout.cjs');
 
 const DEFAULT_API = 'https://api.code.app.br';
 const AUDIENCE = 'arara-components';
@@ -15,7 +15,7 @@ const ENGINE = /^(?:\^|>=)?\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 const xml = value => String(value).replace(/[<>&'"]/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[char]);
 
 function componentManifest(name, staged) {
-  if (!EXTENSIONS.includes(name)) throw new Error(`Unknown component: ${name}. Use ${EXTENSIONS.join(', ')}.`);
+  if (!ALL_EXTENSIONS.includes(name)) throw new Error(`Unknown component: ${name}. Use ${ALL_EXTENSIONS.join(', ')}.`);
   const manifest = JSON.parse(fs.readFileSync(path.join(staged, 'package.json'), 'utf8'));
   if (manifest.publisher !== 'arara' || manifest.name !== name) throw new Error(`Expected the arara.${name} manifest`);
   if (!VERSION.test(manifest.version ?? '')) throw new Error(`Invalid version: ${manifest.version}`);
@@ -83,7 +83,7 @@ async function oidcToken(env = process.env, fetchImpl = fetch) {
 
 async function publishComponent(vsix, { api = DEFAULT_API, env = process.env, fetchImpl = fetch } = {}) {
   const metadata = JSON.parse(fs.readFileSync(`${vsix}.json`, 'utf8'));
-  if (!EXTENSIONS.includes(metadata.name) || !VERSION.test(metadata.version) || !ENGINE.test(metadata.engine)) throw new Error('Invalid component metadata');
+  if (!ALL_EXTENSIONS.includes(metadata.name) || !VERSION.test(metadata.version) || !ENGINE.test(metadata.engine)) throw new Error('Invalid component metadata');
   if (sha256(vsix) !== metadata.sha256 || fs.statSync(vsix).size !== metadata.size) throw new Error('Package does not match its metadata');
   const origin = new URL(api);
   if (origin.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(origin.hostname)) throw new Error('Publish only over HTTPS');
@@ -106,7 +106,7 @@ module.exports = { AUDIENCE, componentManifest, oidcToken, packageComponent, pub
 
 if (require.main === module) {
   const [command, ...args] = process.argv.slice(2);
-  const usage = 'Usage: node component-release.cjs package <arara-ai|arara-bot|arara-orchestra> <staged-dir> <out.vsix> | publish <out.vsix> [api-url]';
+  const usage = `Usage: node component-release.cjs package <${ALL_EXTENSIONS.join('|')}> <staged-dir> <out.vsix> | publish <out.vsix> [api-url]`;
   (async () => {
     if (command === 'package' && args.length === 3) {
       console.log(JSON.stringify(packageComponent(args[0], path.resolve(args[1]), path.resolve(args[2]))));

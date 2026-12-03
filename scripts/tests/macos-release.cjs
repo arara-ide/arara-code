@@ -61,6 +61,15 @@ test('the workflow builds, tests and publishes Intel and Apple Silicon separatel
   assert.match(job('release-macos-arm64'), /needs: \[version, macos-arm64\]/);
   assert.match(macos, /package-macos-dmg\.sh dist release "\$RELEASE_VERSION" "\$ARCH"/);
   assert.match(macos, /test-macos-dmg\.sh "release\/AraraCode-darwin-\$\{ARCH\}-\$\{RELEASE_VERSION\}\.dmg"/);
+  assert.match(macos, /Testar DMG real nesta arquitetura\n\s+env:\n\s+ARCH: \$\{\{ inputs\.arch \}\}\n\s+ARARA_BOT_SHA: \$\{\{ inputs\.bot \}\}\n\s+ARARA_STUDIO_SHA: \$\{\{ inputs\.studio \}\}/);
   assert.match(macos, /arara-code-development-macos-\{0\}/);
   assert.match(job('release-macos-x64'), /github\.ref == 'refs\/heads\/main'/);
+});
+
+test('the DMG test requires Bot and Studio only when the build embeds them', () => {
+  const script = fs.readFileSync(path.join(root, 'scripts/test-macos-dmg.sh'), 'utf8');
+  assert.match(script, /EXTENSIONS=\(arara-ai arara-orchestra arara-update\)/);
+  assert.match(script, /if \[\[ -n "\$\{ARARA_BOT_SHA:-\}" \]\]; then EXTENSIONS\+=\(arara-bot\); fi/);
+  assert.match(script, /if \[\[ -n "\$\{ARARA_STUDIO_SHA:-\}" \]\]; then EXTENSIONS\+=\(arara-studio\); fi/);
+  assert.match(script, /FAIL: missing built-in extension \$extension/);
 });

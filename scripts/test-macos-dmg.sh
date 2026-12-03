@@ -23,8 +23,14 @@ EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Conte
 CPU="$(uname -m)"
 lipo "$APP/Contents/MacOS/$EXECUTABLE" -verify_arch "$CPU"
 lipo "$APP/Contents/Resources/app/node_modules.asar.unpacked/kerberos/build/Release/kerberos.node" -verify_arch "$CPU"
-for extension in arara-ai arara-bot arara-orchestra arara-update; do
-  test -s "$APP/Contents/Resources/app/extensions/$extension/package.json"
+EXTENSIONS=(arara-ai arara-orchestra arara-update)
+if [[ -n "${ARARA_BOT_SHA:-}" ]]; then EXTENSIONS+=(arara-bot); fi
+if [[ -n "${ARARA_STUDIO_SHA:-}" ]]; then EXTENSIONS+=(arara-studio); fi
+for extension in "${EXTENSIONS[@]}"; do
+  if [[ ! -s "$APP/Contents/Resources/app/extensions/$extension/package.json" ]]; then
+    echo "FAIL: missing built-in extension $extension" >&2
+    exit 1
+  fi
 done
 ISOLATED_ARGS=(--user-data-dir "$WORK/profile" --extensions-dir "$WORK/extensions" --shared-data-dir "$WORK/shared" --agent-plugins-dir "$WORK/plugins" --agents-user-data-dir "$WORK/agents-profile" --agents-extensions-dir "$WORK/agents-extensions")
 "$APP/Contents/Resources/app/bin/arara-code" --version "${ISOLATED_ARGS[@]}"

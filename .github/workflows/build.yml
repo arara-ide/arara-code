@@ -42,6 +42,7 @@ env:
   ARARA_AI_REPO: arara-ide/arara-ai
   ARARA_BOT_REPO: arara-ide/arara-bot
   ARARA_ORCHESTRA_REPO: arara-ide/arara-orchestra
+  ARARA_STUDIO_REPO: arara-ide/arara-studio
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -67,6 +68,7 @@ jobs:
           node scripts/tests/embed-arara-ai.cjs
           node scripts/tests/embed-arara-bot.cjs
           node scripts/tests/embed-arara-orchestra.cjs
+          node scripts/tests/embed-arara-studio.cjs
           node scripts/tests/update-installed.cjs
           node scripts/tests/arara-update.cjs
           node scripts/tests/terminal.cjs
@@ -81,6 +83,7 @@ jobs:
       ai: ${{ steps.components.outputs.ai }}
       bot: ${{ steps.components.outputs.bot }}
       orchestra: ${{ steps.components.outputs.orchestra }}
+      studio: ${{ steps.components.outputs.studio }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -107,10 +110,12 @@ jobs:
         env:
           GH_TOKEN: ${{ vars.ENVS_REPO_PAT || secrets.ENVS_REPO_PAT }}
         run: |
-          for component in ai bot orchestra; do
-            sha="$(gh api "repos/arara-ide/arara-${component}/commits/${GITHUB_REF_NAME}" --jq .sha)"
+          while IFS= read -r extension; do
+            [ -n "${extension}" ] || continue
+            component="${extension#arara-}"
+            sha="$(gh api "repos/arara-ide/${extension}/commits/${GITHUB_REF_NAME}" --jq .sha)"
             echo "${component}=${sha}" >> "$GITHUB_OUTPUT"
-          done
+          done < <(node scripts/extension-layout.cjs active)
 
   linux:
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development') && github.event.inputs.linux != 'false'
@@ -135,6 +140,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout arara-bot
+        if: needs.version.outputs.bot != ''
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ARARA_BOT_REPO }}
@@ -144,12 +150,23 @@ jobs:
           persist-credentials: false
 
       - name: Checkout arara-orchestra
+        if: needs.version.outputs.orchestra != ''
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ARARA_ORCHESTRA_REPO }}
           ref: ${{ github.ref_name }}
           token: ${{ vars.ENVS_REPO_PAT || secrets.ENVS_REPO_PAT }}
           path: arara-orchestra
+          persist-credentials: false
+
+      - name: Checkout arara-studio
+        if: needs.version.outputs.studio != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ARARA_STUDIO_REPO }}
+          ref: ${{ github.ref_name }}
+          token: ${{ vars.ENVS_REPO_PAT || secrets.ENVS_REPO_PAT }}
+          path: arara-studio
           persist-credentials: false
 
       - uses: pnpm/action-setup@v4
@@ -184,6 +201,7 @@ jobs:
           ARARA_AI_DIR: ${{ github.workspace }}/arara-ai
           ARARA_BOT_DIR: ${{ github.workspace }}/arara-bot
           ARARA_ORCHESTRA_DIR: ${{ github.workspace }}/arara-orchestra
+          ARARA_STUDIO_DIR: ${{ github.workspace }}/arara-studio
           MAX_OLD_SPACE_SIZE: '8192'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -196,14 +214,22 @@ jobs:
           ls -lh dist
 
       - name: Validar artefatos
+        env:
+          ARARA_BOT_SHA: ${{ needs.version.outputs.bot }}
+          ARARA_STUDIO_SHA: ${{ needs.version.outputs.studio }}
         run: |
           node --test scripts/tests/debian-deps.cjs
-          dpkg-deb -c dist/*.deb | grep -E "applications/arara-code.desktop|extensions/arara-ai/package.json|extensions/arara-bot/package.json|extensions/arara-orchestra/package.json|bin/arara-code-uninstall"
+          dpkg-deb -c dist/*.deb | grep -E "applications/arara-code.desktop|extensions/arara-ai/package.json|extensions/arara-orchestra/package.json|bin/arara-code-uninstall"
+          if [ -n "$ARARA_BOT_SHA" ]; then dpkg-deb -c dist/*.deb | grep -q "extensions/arara-bot/package.json"; fi
+          if [ -n "$ARARA_STUDIO_SHA" ]; then dpkg-deb -c dist/*.deb | grep -q "extensions/arara-studio/package.json"; fi
           dpkg-deb -f dist/*.deb Depends | grep -E '(^|, )libc6( |,|$)'
           test -x dist/AraraCode-linux-x64-*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 timeout 120 dist/AraraCode-linux-x64-*.AppImage --version
 
       - name: Testar o binário (abre e traz o arara-ai)
+        env:
+          ARARA_BOT_SHA: ${{ needs.version.outputs.bot }}
+          ARARA_STUDIO_SHA: ${{ needs.version.outputs.studio }}
         run: |
           d=.work/vscodium/VSCode-linux-x64
           timeout 120 "$d/bin/arara-code" --version
@@ -212,10 +238,18 @@ jobs:
           test -s "$d/resources/app/extensions/arara-ai/dist/extension.js"
           test -s "$d/resources/app/extensions/arara-orchestra/dist/extension.js"
           test -s "$d/resources/app/extensions/arara-orchestra/dist/webview/webview.js"
-          test -s "$d/resources/app/extensions/arara-bot/dist/extension.js"
-          test -s "$d/resources/app/extensions/arara-bot/server/index.js"
-          test -s "$d/resources/app/extensions/arara-bot/dist/webview.js"
-          test -s "$d/resources/app/extensions/arara-bot/dist/hub.js"
+          if [ -n "$ARARA_BOT_SHA" ]; then
+            test -s "$d/resources/app/extensions/arara-bot/dist/extension.js"
+            test -s "$d/resources/app/extensions/arara-bot/server/index.js"
+            test -s "$d/resources/app/extensions/arara-bot/dist/webview.js"
+            test -s "$d/resources/app/extensions/arara-bot/dist/hub.js"
+          fi
+          if [ -n "$ARARA_STUDIO_SHA" ]; then
+            test -f "$d/resources/app/extensions/arara-studio/package.json"
+            test -s "$d/resources/app/extensions/arara-studio/dist/extension.js"
+            test -s "$d/resources/app/extensions/arara-studio/media/studio.js"
+            test -s "$d/resources/app/extensions/arara-studio/media/studio.css"
+          fi
 
       - name: Hashes do build de development
         if: github.ref == 'refs/heads/development'
@@ -257,6 +291,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout arara-bot
+        if: needs.version.outputs.bot != ''
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ARARA_BOT_REPO }}
@@ -266,12 +301,23 @@ jobs:
           persist-credentials: false
 
       - name: Checkout arara-orchestra
+        if: needs.version.outputs.orchestra != ''
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ARARA_ORCHESTRA_REPO }}
           ref: ${{ github.ref_name }}
           token: ${{ vars.ENVS_REPO_PAT || secrets.ENVS_REPO_PAT }}
           path: arara-orchestra
+          persist-credentials: false
+
+      - name: Checkout arara-studio
+        if: needs.version.outputs.studio != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ARARA_STUDIO_REPO }}
+          ref: ${{ github.ref_name }}
+          token: ${{ vars.ENVS_REPO_PAT || secrets.ENVS_REPO_PAT }}
+          path: arara-studio
           persist-credentials: false
 
       - uses: pnpm/action-setup@v4
@@ -297,6 +343,7 @@ jobs:
           export ARARA_AI_DIR="$(pwd)/arara-ai"
           export ARARA_BOT_DIR="$(pwd)/arara-bot"
           export ARARA_ORCHESTRA_DIR="$(pwd)/arara-orchestra"
+          export ARARA_STUDIO_DIR="$(pwd)/arara-studio"
           scripts/build.sh
 
       - name: Conferir versão
@@ -308,6 +355,9 @@ jobs:
           test -z "$(find dist -name '*UserSetup*' -print -quit)"
 
       - name: Testar o binário (abre e traz o arara-ai)
+        env:
+          ARARA_BOT_SHA: ${{ needs.version.outputs.bot }}
+          ARARA_STUDIO_SHA: ${{ needs.version.outputs.studio }}
         run: |
           d=.work/vscodium/VSCode-win32-x64
           timeout 120 "$d/bin/arara-code" --version
@@ -315,10 +365,18 @@ jobs:
           test -s "$d/resources/app/extensions/arara-ai/dist/extension.js"
           test -s "$d/resources/app/extensions/arara-orchestra/dist/extension.js"
           test -s "$d/resources/app/extensions/arara-orchestra/dist/webview/webview.js"
-          test -s "$d/resources/app/extensions/arara-bot/dist/extension.js"
-          test -s "$d/resources/app/extensions/arara-bot/server/index.js"
-          test -s "$d/resources/app/extensions/arara-bot/dist/webview.js"
-          test -s "$d/resources/app/extensions/arara-bot/dist/hub.js"
+          if [ -n "$ARARA_BOT_SHA" ]; then
+            test -s "$d/resources/app/extensions/arara-bot/dist/extension.js"
+            test -s "$d/resources/app/extensions/arara-bot/server/index.js"
+            test -s "$d/resources/app/extensions/arara-bot/dist/webview.js"
+            test -s "$d/resources/app/extensions/arara-bot/dist/hub.js"
+          fi
+          if [ -n "$ARARA_STUDIO_SHA" ]; then
+            test -f "$d/resources/app/extensions/arara-studio/package.json"
+            test -s "$d/resources/app/extensions/arara-studio/dist/extension.js"
+            test -s "$d/resources/app/extensions/arara-studio/media/studio.js"
+            test -s "$d/resources/app/extensions/arara-studio/media/studio.css"
+          fi
 
       - name: Hashes do build de development
         if: github.ref == 'refs/heads/development'
@@ -408,6 +466,7 @@ jobs:
       ai: ${{ needs.version.outputs.ai }}
       bot: ${{ needs.version.outputs.bot }}
       orchestra: ${{ needs.version.outputs.orchestra }}
+      studio: ${{ needs.version.outputs.studio }}
     secrets: inherit
 
   macos-arm64:
@@ -421,6 +480,7 @@ jobs:
       ai: ${{ needs.version.outputs.ai }}
       bot: ${{ needs.version.outputs.bot }}
       orchestra: ${{ needs.version.outputs.orchestra }}
+      studio: ${{ needs.version.outputs.studio }}
     secrets: inherit
 
   release-linux:

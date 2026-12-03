@@ -23,6 +23,8 @@ try {
   const bot = path.join(workspace, 'arara-bot');
   write(path.join(bot, 'package.json'), '{}');
   for (const [file, text] of Object.entries({ 'package.json': '{"name":"arara-bot"}', LICENSE: 'L', NOTICE: 'N', 'dist/extension.js': 'e', 'dist/hub.js': 'h', 'dist/bridge.js': 'b', 'dist/webview.js': 'w', 'media/m.svg': 's', 'server/index.js': 'srv', 'skills/a/SKILL.md': '#' })) write(path.join(bot, 'extension', file), text);
+  const studio = path.join(workspace, 'arara-studio');
+  for (const [file, text] of Object.entries({ 'package.json': '{"name":"arara-studio"}', 'dist/extension.js': 'new studio', 'dist/l10n/bundle.l10n.en.json': '{}', 'media/studio.js': 'studio js', 'media/studio.css': 'studio css', 'media/skills/site-builder/SKILL.md': '#' })) write(path.join(studio, file), text);
 
   const install = path.join(dir, 'Arara Code.app');
   const app = path.join(install, 'Contents', 'Resources', 'app');
@@ -47,7 +49,8 @@ try {
   assert.ok(installCandidates('linux', '/home/u').includes('/usr/share/arara-code/resources/app'));
   assert.ok(installCandidates('win32', 'C:\\Users\\u', { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', ProgramFiles: 'C:\\Program Files' }).some(item => item.includes('Programs') && item.endsWith(path.join('resources', 'app'))));
 
-  assert.deepEqual(parseArgs(['--only', 'ai,orchestra', '--skip-build']).only, ['arara-ai', 'arara-orchestra']);
+  assert.deepEqual(parseArgs(['--only', 'ai,orchestra,studio', '--skip-build']).only, ['arara-ai', 'arara-orchestra', 'arara-studio']);
+  assert.deepEqual(parseArgs(['--only', 'bot']).only, ['arara-bot']);
   assert.throws(() => parseArgs(['--only', 'vibes']), /--only accepts/);
   assert.throws(() => parseArgs(['--environment', 'staging']), /production or local/);
   assert.throws(() => parseArgs(['--app']), /needs a value/);
@@ -56,13 +59,13 @@ try {
   const quiet = () => {};
   const built = [];
   const dry = updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--dry-run']), backupDir: path.join(dir, 'backups') }, quiet, name => built.push(name));
-  assert.deepEqual(built, ['arara-ai', 'arara-bot', 'arara-orchestra']);
+  assert.deepEqual(built, ['arara-ai', 'arara-orchestra', 'arara-studio']);
   assert.deepEqual(dry.updated, []);
   assert.equal(read(path.join(app, 'extensions/arara-ai/dist/extension.js')), 'old ai');
   assert.ok(!fs.existsSync(path.join(dir, 'backups')));
 
-  const result = updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'ai,orchestra']), backupDir: path.join(dir, 'backups') }, quiet, () => assert.fail('must not build'));
-  assert.deepEqual(result.updated, ['arara-ai', 'arara-orchestra']);
+  const result = updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'ai,orchestra,studio']), backupDir: path.join(dir, 'backups') }, quiet, () => assert.fail('must not build'));
+  assert.deepEqual(result.updated, ['arara-ai', 'arara-orchestra', 'arara-studio']);
   assert.equal(read(path.join(app, 'extensions/arara-ai/dist/extension.js')), 'new ai');
   assert.equal(read(path.join(app, 'extensions/arara-ai/media/task-list.cjs')), 'tasks');
   assert.ok(!fs.existsSync(path.join(app, 'extensions/arara-ai/obsolete.js')), 'stale files are removed');
@@ -72,6 +75,7 @@ try {
   assert.equal(manifest.araraEnvironment, 'production');
   assert.equal(manifest.scripts, undefined);
   assert.equal(read(path.join(app, 'extensions/arara-orchestra/dist/webview/webview.js')), 'view');
+  assert.equal(read(path.join(app, 'extensions/arara-studio/media/studio.js')), 'studio js');
   assert.ok(!fs.existsSync(path.join(app, 'extensions/arara-bot')), '--only leaves other extensions alone');
   assert.ok(fs.existsSync(path.join(app, 'extensions/vscode.git/package.json')));
   assert.equal(read(path.join(result.backup, 'arara-ai/dist/extension.js')), 'old ai');

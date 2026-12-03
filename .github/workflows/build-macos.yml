@@ -18,10 +18,15 @@ on:
         required: true
       bot:
         type: string
-        required: true
+        required: false
+        default: ''
       orchestra:
         type: string
         required: true
+      studio:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -30,6 +35,7 @@ env:
   ARARA_AI_REPO: arara-ide/arara-ai
   ARARA_BOT_REPO: arara-ide/arara-bot
   ARARA_ORCHESTRA_REPO: arara-ide/arara-orchestra
+  ARARA_STUDIO_REPO: arara-ide/arara-studio
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -57,6 +63,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout arara-bot
+        if: inputs.bot != ''
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ARARA_BOT_REPO }}
@@ -74,6 +81,16 @@ jobs:
           path: arara-orchestra
           persist-credentials: false
 
+      - name: Checkout arara-studio
+        if: inputs.studio != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ARARA_STUDIO_REPO }}
+          ref: ${{ inputs.studio }}
+          token: ${{ vars.ENVS_REPO_PAT || secrets.ENVS_REPO_PAT }}
+          path: arara-studio
+          persist-credentials: false
+
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.0
@@ -85,7 +102,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: macos-npm-${{ inputs.arch }}-${{ hashFiles('upstream/vscodium/upstream/stable.json') }}-${{ inputs.ai }}-${{ inputs.bot }}-${{ inputs.orchestra }}
+          key: macos-npm-${{ inputs.arch }}-${{ hashFiles('upstream/vscodium/upstream/stable.json') }}-${{ inputs.ai }}-${{ inputs.bot }}-${{ inputs.orchestra }}-${{ inputs.studio }}
           restore-keys: |
             macos-npm-${{ inputs.arch }}-${{ hashFiles('upstream/vscodium/upstream/stable.json') }}-
 
@@ -136,6 +153,7 @@ jobs:
           export ARARA_AI_DIR="$(pwd)/arara-ai"
           export ARARA_BOT_DIR="$(pwd)/arara-bot"
           export ARARA_ORCHESTRA_DIR="$(pwd)/arara-orchestra"
+          export ARARA_STUDIO_DIR="$(pwd)/arara-studio"
           scripts/build.sh
 
       - name: Conferir versão
@@ -145,6 +163,9 @@ jobs:
           ls -lh dist
 
       - name: Testar o binário (abre e traz o arara-ai)
+        env:
+          ARARA_BOT_SHA: ${{ inputs.bot }}
+          ARARA_STUDIO_SHA: ${{ inputs.studio }}
         run: |
           for app in .work/vscodium/VSCode-darwin-${{ inputs.arch }}/*.app; do break; done
           "$app/Contents/Resources/app/bin/arara-code" --version
@@ -152,10 +173,18 @@ jobs:
           test -s "$app/Contents/Resources/app/extensions/arara-ai/dist/extension.js"
           test -s "$app/Contents/Resources/app/extensions/arara-orchestra/dist/webview/webview.js"
           test -s "$app/Contents/Resources/app/extensions/arara-orchestra/dist/extension.js"
-          test -s "$app/Contents/Resources/app/extensions/arara-bot/dist/extension.js"
-          test -s "$app/Contents/Resources/app/extensions/arara-bot/server/index.js"
-          test -s "$app/Contents/Resources/app/extensions/arara-bot/dist/webview.js"
-          test -s "$app/Contents/Resources/app/extensions/arara-bot/dist/hub.js"
+          if [ -n "$ARARA_BOT_SHA" ]; then
+            test -s "$app/Contents/Resources/app/extensions/arara-bot/dist/extension.js"
+            test -s "$app/Contents/Resources/app/extensions/arara-bot/server/index.js"
+            test -s "$app/Contents/Resources/app/extensions/arara-bot/dist/webview.js"
+            test -s "$app/Contents/Resources/app/extensions/arara-bot/dist/hub.js"
+          fi
+          if [ -n "$ARARA_STUDIO_SHA" ]; then
+            test -f "$app/Contents/Resources/app/extensions/arara-studio/package.json"
+            test -s "$app/Contents/Resources/app/extensions/arara-studio/dist/extension.js"
+            test -s "$app/Contents/Resources/app/extensions/arara-studio/media/studio.js"
+            test -s "$app/Contents/Resources/app/extensions/arara-studio/media/studio.css"
+          fi
           codesign --verify --deep "$app"
 
       - name: Criar DMG
@@ -169,6 +198,8 @@ jobs:
       - name: Testar DMG real nesta arquitetura
         env:
           ARCH: ${{ inputs.arch }}
+          ARARA_BOT_SHA: ${{ inputs.bot }}
+          ARARA_STUDIO_SHA: ${{ inputs.studio }}
         run: bash scripts/test-macos-dmg.sh "release/AraraCode-darwin-${ARCH}-${RELEASE_VERSION}.dmg"
 
       - uses: actions/upload-artifact@v4

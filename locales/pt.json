@@ -1,4 +1,6 @@
 {
+  "Opening {0}…": "Abrindo o {0}…",
+  "Opening…": "Abrindo…",
   "Update": "Atualizar",
   "Updating": "Atualizando",
   "Arara Code {0} is installed. It will close when the AI finishes responding; then reopen Arara Code.": "O Arara Code {0} foi instalado. Ele vai fechar assim que a IA terminar de responder; depois, abra o Arara Code de novo.",
@@ -23,7 +25,8 @@
   "Arara": "Arara",
   "Open Orchestra": "Abrir Orquestra",
   "Open Arara Bot": "Abrir Arara Bot",
-  "Toggle Arara AI": "Alternar Arara AI",
+  "Show Arara Chat": "Mostrar Arara Chat",
+  "Minimize Arara Chat": "Minimizar Arara Chat",
   "Arara settings": "Configurações do Arara",
   "Open Obsidian": "Abrir Obsidian",
   "Sync Obsidian vault": "Sincronizar vault do Obsidian",
@@ -34,5 +37,6 @@
   "Show all recent…": "Mostrar todos os recentes…",
   "Add to chat": "Adicionar ao chat",
   "Read Terminal Buffer": "Ler conteúdo do terminal",
-  "A newer Arara Code is installed and waits for a restart": "Uma versão mais nova do Arara Code foi instalada e aguarda reinício"
+  "A newer Arara Code is installed and waits for a restart": "Uma versão mais nova do Arara Code foi instalada e aguarda reinício",
+  "Workspace mode": "Modo de trabalho"
 }
