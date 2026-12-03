@@ -198,6 +198,8 @@ jobs:
       - name: Testar DMG real nesta arquitetura
         env:
           ARCH: ${{ inputs.arch }}
+          ARARA_BOT_SHA: ${{ inputs.bot }}
+          ARARA_STUDIO_SHA: ${{ inputs.studio }}
         run: bash scripts/test-macos-dmg.sh "release/AraraCode-darwin-${ARCH}-${RELEASE_VERSION}.dmg"
 
       - uses: actions/upload-artifact@v4
