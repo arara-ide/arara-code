@@ -168,9 +168,6 @@ if node "${ROOT}/scripts/extension-layout.cjs" is-enabled arara-studio; then
   fi
 fi
 
-UPDATE_DIR="${ROOT}/extensions/arara-update"
-[[ -f "${UPDATE_DIR}/package.json" ]] && EXT_ARGS+=("--extensionDevelopmentPath=${UPDATE_DIR}")
-
 mkdir -p "${PROFILE}/data" "${PROFILE}/extensions"
 if [[ -f "${PROFILE}/data/code.lock" ]]; then
   LOCK_PID="$(tr -d '[:space:]' < "${PROFILE}/data/code.lock" 2>/dev/null || true)"
@@ -188,12 +185,14 @@ case "${OSTYPE}" in
     NODE_ENV=development VSCODE_DEV=1 VSCODE_CLI=1 \
       ELECTRON_ENABLE_LOGGING=1 ELECTRON_ENABLE_STACK_DUMPING=1 \
       exec "${ELECTRON_BIN}" . --disable-extension=vscode.vscode-api-tests \
+      --disable-extension=arara.arara-update \
       --user-data-dir "${PROFILE}/data" \
       --extensions-dir "${PROFILE}/extensions" \
       ${EXT_ARGS[@]+"${EXT_ARGS[@]}"} ${ARGS[@]+"${ARGS[@]}"}
     ;;
 esac
 VSCODE_SKIP_PRELAUNCH=1 exec ./scripts/code.sh \
+  --disable-extension=arara.arara-update \
   --user-data-dir "${PROFILE}/data" \
   --extensions-dir "${PROFILE}/extensions" \
   ${EXT_ARGS[@]+"${EXT_ARGS[@]}"} \

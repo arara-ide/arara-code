@@ -37,7 +37,7 @@ Este repo é **open source**: todo patch fica público. Quanto menos lógica na 
 - `patches/vscodium/*.patch` — mudanças nos scripts do VSCodium (evitar).
 - `branding/` — `product.overlay.json`, ícones.
 - `extensions.lock.json` — versão + sha256 do `.vsix` do `arara-ai`.
-- `extensions/arara-update/` — extensão built-in de atualização da IDE (JavaScript sem build, testes com `node --test`). Embutida por `embed_arara_update` no `build.sh` e carregada pelo `dev.sh`. Nada de IA, `ac-services`, URLs internas ou segredos aqui. Verificar com `node scripts/tests/arara-update.cjs`.
+- `extensions/arara-update/` — extensão built-in de atualização da IDE (JavaScript sem build, testes com `node --test`). Embutida por `embed_arara_update` no `build.sh` (não carregada pelo `dev.sh`, que desativa `arara.arara-update`). Nada de IA, `ac-services`, URLs internas ou segredos aqui. Verificar com `node scripts/tests/arara-update.cjs`.
 - `scripts/`, `.github/workflows/`.
 
 ## O que você NÃO mexe

@@ -37,7 +37,9 @@ try {
   assert.equal(args[args.indexOf('--user-data-dir') + 1], path.join(productionProfile, 'data'));
   assert.ok(fs.existsSync(path.join(localProfile, 'keep'))); assert.ok(!fs.existsSync(path.join(productionProfile, 'remove')));
   const staged = args.find(arg => arg.startsWith('--extensionDevelopmentPath=')).split('=')[1];
-  assert.ok(args.includes(`--extensionDevelopmentPath=${path.join(code, 'extensions/arara-update')}`), 'dev.sh must load arara-update');
+  assert.ok(!args.includes(`--extensionDevelopmentPath=${path.join(code, 'extensions/arara-update')}`), 'dev.sh must not load arara-update');
+  assert.ok(args.includes('--disable-extension=arara.arara-update'), 'dev.sh must disable arara-update');
+  assert.equal(fs.readFileSync(path.join(code, 'scripts/dev.sh'), 'utf8').match(/--disable-extension=arara\.arara-update/g)?.length, 2, 'dev.sh must disable arara-update on Windows and Unix');
   for (const folder of [staged, path.join(upstream, 'extensions/arara-ai')]) {
     const pkg = JSON.parse(fs.readFileSync(path.join(folder, 'package.json')));
     assert.equal(pkg.araraEnvironment, 'production');
@@ -48,6 +50,8 @@ try {
   assert.equal(fs.readFileSync(path.join(extension, 'package.json'), 'utf8'), manifest);
   const local = launch(['--local', '--no-sandbox']);
   assert.ok(local.includes(`--extensionDevelopmentPath=${extension}`));
+  assert.ok(!local.includes(`--extensionDevelopmentPath=${path.join(code, 'extensions/arara-update')}`));
+  assert.ok(local.includes('--disable-extension=arara.arara-update'));
   assert.equal(local[local.indexOf('--user-data-dir') + 1], path.join(localProfile, 'data'));
   const defaults = launch([]); assert.deepEqual(defaults, local.filter(arg => arg !== '--no-sandbox'));
   const productionDefaults = launch(['--production']);
@@ -62,13 +66,13 @@ try {
   launch(['--production']);
   assert.equal(fs.existsSync(path.join(productionProfile, 'data/code.lock')), true);
   assert.equal(fs.existsSync(path.join(productionProfile, 'data/1.13-main.sock')), true);
-  fs.rmSync(path.join(code, 'extensions/arara-update/package.json'));
   execFileSync('bash', [path.join(code, 'scripts/dev.sh'), '--production'], {
-    env: { ...env, ARARA_AI_DIR: path.join(dir, 'missing-ai'), ARARA_BOT_DIR: path.join(dir, 'missing-bot'), ARARA_ORCHESTRA_DIR: path.join(dir, 'missing-orchestra') },
+    env: { ...env, ARARA_AI_DIR: path.join(dir, 'missing-ai'), ARARA_BOT_DIR: path.join(dir, 'missing-bot'), ARARA_ORCHESTRA_DIR: path.join(dir, 'missing-orchestra'), ARARA_STUDIO_DIR: path.join(dir, 'missing-studio') },
     stdio: 'pipe',
   });
   const withoutExtensions = fs.readFileSync(capture, 'utf8').trim().split('\n');
   assert.equal(withoutExtensions.some(arg => arg.startsWith('--extensionDevelopmentPath=')), false);
+  assert.ok(withoutExtensions.includes('--disable-extension=arara.arara-update'));
   const conflict = spawnSync('bash', [path.join(code, 'scripts/dev.sh'), '--local', '--production'], { env });
   assert.equal(conflict.status, 1);
   console.log('PASS: production endpoints and marker, isolated profiles, reset ordering, unchanged checkout, local/default modes and forwarded Electron arguments.');
