@@ -80,7 +80,7 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraUpdate.contributio
 +const RESTART_EXTENSIONS_COMMAND = 'arara.update.restartExtensions';
 +const POLL_MS = 30_000;
 +const COUNTDOWN_S = 10;
-+const AI_RUNNING_KEYS = ['arara.chat.running', 'arara.codex.running', 'arara.claude.running', 'arara.antigravity.running', 'arara.kiro.running', 'arara.opencode.running'];
++const AI_RUNNING_KEYS = ['arara.chat.running', 'arara.codex.running', 'arara.claude.running', 'arara.antigravity.running', 'arara.kiro.running', 'arara.opencode.running', 'arara.muse.running'];
 +
 +const notInAuxWindow = IsAuxiliaryWindowContext.negate();
 +
