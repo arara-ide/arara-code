@@ -49,6 +49,8 @@ Tudo que muda para quem usa o Arara Code. Formato: [Keep a Changelog](https://ke
 - Chat: as instruções do workspace avisam a IA sobre o AGENTS.md e o CLAUDE.md da pasta do projeto, quando existem.
 - Atualização: depois do clique, o botão Atualizar fica desabilitado e mostra "Atualizando" até o instalador fechar, por no máximo 2 minutos.
 - Chat: Transferir conversa vai direto para um chat livre da plataforma escolhida e, sem chat livre, pergunta em qual chat abrir.
+- Chat: as notas mostram Lendo… e mudam para Lido quando chegam à IA.
+- Chat: Arara Smooth e Arara Dark 2027 atualizam os fundos das notas e das mensagens do usuário.
 
 ### Correções
 - Git: a busca automática continua ligada e roda sem abrir janelas de login. Use Buscar para autenticar quando precisar.
@@ -58,7 +60,8 @@ Tudo que muda para quem usa o Arara Code. Formato: [Keep a Changelog](https://ke
 - Terminal no macOS: Ctrl+Shift com acento grave ou apóstrofo abre um novo terminal nos layouts inglês e português.
 - Atualização: no macOS, versões assinadas pelo mesmo autor atualizam e reabrem automaticamente; instalações sem identidade persistente oferecem o instalador no Finder quando necessário.
 - Chat: reconexão fica no status temporário; falhas de conexão têm mensagem traduzida e editar sem ponto de restauração preserva os arquivos.
-- App: a fila aparece imediatamente no desktop, permite edição entre as duas telas e permanece ao reconectar o celular.
+- App: a fila aparece imediatamente no desktop, sincroniza as mensagens entre as duas telas e permanece ao reconectar o celular.
+- Chat: a seta de expansão só aparece em notas com mais de três linhas.
 - Navegador no macOS: a automação usa uma aplicação própria e permite abrir o Chrome pessoal ao mesmo tempo.
 - Chat: compactação tenta o recurso nativo antes do resumo e evita reenviar histórico grande demais ao editar mensagens.
 - Editor no macOS: Cmd+K, Cmd+O abre pasta e Ctrl+E busca arquivos, preservando Cmd+P e os atalhos personalizados.
@@ -76,6 +79,7 @@ Tudo que muda para quem usa o Arara Code. Formato: [Keep a Changelog](https://ke
 - Navegador: a IA espera 1 segundo depois de clicar num campo antes de digitar e não perde mais a primeira letra; campos fora da tela são alcançados com rolagem suave, também no Meu navegador.
 
 ### Removido
+- Chat: os botões de editar e remover mensagens da fila ficam temporariamente ocultos.
 - Orquestra: acessos pelo topo do chat e do Arara Bot e botões de mover bots ocultos temporariamente; comandos e dados preservados.
 - Instalação: retirado o instalador Windows UserSetup; use o instalador normal para todos os usuários.
 
