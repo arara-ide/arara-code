@@ -1,7 +1,7 @@
 Arara Code: agrupa os lançadores na barra de título e no menu Exibir.
 
 O submenu usa os menus e a toolbar nativos. O botão do topo compartilha o
-estilo primário de Atualizar. O menu Exibir mantém acesso com a toolbar
+estilo primário de Atualizar e fica à direita dele (order -0.5; Atualizar usa -1). O menu Exibir mantém acesso com a toolbar
 escondida. O slot do Bot fica oculto e seu comando continua na extensão.
 Obsidian e configurações ficam em grupos secundários.
 
@@ -48,7 +48,7 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +	icon: launcherIcon,
 +	when: ContextKeyExpr.and(IsAuxiliaryWindowContext.negate(), hasActions),
 +	group: 'navigation',
-+	order: -2,
++	order: -0.5,
 +});
 +
 +MenuRegistry.appendMenuItem(MenuId.MenubarViewMenu, {

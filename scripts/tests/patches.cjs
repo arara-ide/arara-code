@@ -82,6 +82,9 @@ try {
   assert.equal(titleEntry.title, 'Arara');
   assert.equal(titleEntry.group, 'navigation');
   assert.equal(titleEntry.icon, 'sparkle');
+  const updateOrders = [...fs.readFileSync(path.join(root, 'patches/code/0015-ide-update.patch'), 'utf8').matchAll(/id: MenuId\.LayoutControlMenu, group: 'navigation', order: (-?[\d.]+)/g)].map(match => Number(match[1]));
+  assert.ok(updateOrders.length > 0, 'Update and Updating are in the title bar');
+  assert.ok(updateOrders.every(order => titleEntry.order > order && titleEntry.order < 0), 'the AI sparkle launcher sits right of Update/Updating');
   const visible = (menu, state) => menus.get(menu).filter(item => item.when(state));
   const configured = {
     'arara.ui.titleLauncher': 'Arara AI',
