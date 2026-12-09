@@ -10,6 +10,7 @@ const { UpdateDownloads, downloadedInstructions, hostArch, installAction, instal
 const { setLanguage, t } = require('./i18n');
 const { STORE_URI, StoreChecker, isStoreInstall } = require('./store');
 const { newerVersion, productVersion } = require('./version');
+const { installedCompanion, installedMacCompanionVersion } = require('./companion');
 
 const UPDATE_OPEN_COMMAND = 'arara.update.open';
 const UPDATE_CONTEXT_KEY = 'arara.update.available';
@@ -26,7 +27,7 @@ function platformDeps() {
     spawn: childProcess.spawn, execFile: promisify(childProcess.execFile), homedir: os.homedir,
     platform: process.platform, arch: process.arch, env: process.env, tmpdir: os.tmpdir,
     translated: () => { try { return childProcess.execFileSync('/usr/sbin/sysctl', ['-in', 'sysctl.proc_translated'], { encoding: 'utf8', timeout: 2000 }).trim() === '1'; } catch { return false; } },
-    Checker: UpdateChecker, Downloads: UpdateDownloads, installMacDmg, macMainPid, registerComponents,
+    Checker: UpdateChecker, Downloads: UpdateDownloads, installMacDmg, macMainPid, registerComponents, installedCompanion, installedMacCompanionVersion,
   };
 }
 
@@ -53,6 +54,12 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
   if (isStoreInstall(deps.platform, vscode.env.appRoot)) return registerStoreUpdate(context, vscode, deps, current, setContext);
   const target = updateTarget(deps.platform, hostArch(deps.platform, deps.arch, deps.platform === 'darwin' && deps.arch === 'x64' && !!deps.translated?.()), product, vscode.env.appRoot, deps.existsSync(DEB_REGISTRY));
   const downloads = new deps.Downloads(join(context.globalStorageUri.fsPath, 'ide-update-temp'), target);
+  const background = deps.env.ARARA_VIBES_BACKGROUND === '1';
+  const cleanDownloads = async () => {
+    const app = background && deps.platform === 'darwin' && deps.installedCompanion('arara-code');
+    const installed = app ? await deps.installedMacCompanionVersion(app).catch(() => current) : installedVersion() ?? current;
+    await downloads.startup(newerVersion(installed, current) ? installed : current);
+  };
   const abort = new AbortController();
   let ready = null;
   let installTerminal;
@@ -107,6 +114,7 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
     const installed = installedVersion() ?? current;
     if (ready && !newerVersion(ready.version, installed)) {
       await withdraw();
+      await cleanDownloads().catch(error => console.warn('[arara update] Cache cleanup failed', error));
       void vscode.window.showInformationMessage(t('Arara Code {0} is already installed. Restart Arara Code to use it.', installed));
       return;
     }
@@ -201,8 +209,8 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
       }
     }),
   );
-  void downloads.startup(current).catch(error => console.warn('[arara update] Cache cleanup failed', error)).finally(() => {
-    if (!disposed) checker.start();
+  void cleanDownloads().catch(error => console.warn('[arara update] Cache cleanup failed', error)).finally(() => {
+    if (!disposed && !background) checker.start();
   });
   void deps.registerComponents?.(context, vscode, { busy, ideVersion: current, ideUpdateReady: () => !!ready });
   return checker;

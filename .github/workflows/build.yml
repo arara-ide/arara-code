@@ -69,6 +69,7 @@ jobs:
           node scripts/tests/embed-arara-bot.cjs
           node scripts/tests/embed-arara-orchestra.cjs
           node scripts/tests/embed-arara-studio.cjs
+          node scripts/tests/embed-arara-desktop.cjs
           node scripts/tests/update-installed.cjs
           node scripts/tests/arara-update.cjs
           node scripts/tests/terminal.cjs
@@ -222,6 +223,7 @@ jobs:
           dpkg-deb -c dist/*.deb | grep -E "applications/arara-code.desktop|extensions/arara-ai/package.json|extensions/arara-orchestra/package.json|bin/arara-code-uninstall"
           if [ -n "$ARARA_BOT_SHA" ]; then dpkg-deb -c dist/*.deb | grep -q "extensions/arara-bot/package.json"; fi
           if [ -n "$ARARA_STUDIO_SHA" ]; then dpkg-deb -c dist/*.deb | grep -q "extensions/arara-studio/package.json"; fi
+          dpkg-deb -c dist/*.deb | grep -E "resources/app/resources/arara-desktop/arara-desktop$"
           dpkg-deb -f dist/*.deb Depends | grep -E '(^|, )libc6( |,|$)'
           test -x dist/AraraCode-linux-x64-*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 timeout 120 dist/AraraCode-linux-x64-*.AppImage --version

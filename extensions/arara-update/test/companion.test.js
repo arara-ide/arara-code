@@ -1,10 +1,37 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtemp, readdir, rm } = require('node:fs/promises');
+const { mkdir, mkdtemp, readdir, rm, symlink, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createHash } = require('node:crypto');
-const { installedCompanion, companionAsset, prepareCompanion } = require('../src/companion');
+const { installedCompanion, companionAsset, prepareCompanion, pruneInstalledMacCompanion } = require('../src/companion');
+
+test('discarding installed macOS companions preserves future installers, unrelated files and symlinks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'arara-prune-companion-'));
+  const old = 'AraraVibes-mac-arm64-0.1.17.dmg';
+  const current = 'AraraVibes-mac-arm64-0.1.18.dmg';
+  const future = 'AraraVibes-mac-arm64-0.1.19.dmg';
+  const known = join(root, 'v0.1.18');
+  try {
+    await mkdir(known);
+    const linkedDirectory = join(root, 'linked-cache');
+    await symlink(known, linkedDirectory);
+    await writeFile(join(root, old), 'installer');
+    await writeFile(join(known, current), 'installed');
+    await writeFile(join(known, 'ready.json'), JSON.stringify({ file: current }));
+    await writeFile(join(root, future), 'pending');
+    await writeFile(join(root, 'ready.json'), JSON.stringify({ file: future }));
+    await writeFile(join(root, 'AraraCode-darwin-arm64-1.135.08241.dmg'), 'other product');
+    await symlink(join(root, future), join(root, 'AraraVibes-mac-x64-0.1.17.dmg'));
+    await pruneInstalledMacCompanion('arara-vibes', 'unknown', root);
+    assert.ok((await readdir(root)).includes(old));
+    await pruneInstalledMacCompanion('arara-vibes', '0.1.18', linkedDirectory);
+    assert.ok((await readdir(known)).includes(current));
+    await Promise.all([pruneInstalledMacCompanion('arara-vibes', '0.1.18', root), pruneInstalledMacCompanion('arara-vibes', '0.1.18', root)]);
+    assert.deepEqual(await readdir(known), []);
+    assert.deepEqual((await readdir(root)).sort(), ['AraraCode-darwin-arm64-1.135.08241.dmg', future, 'AraraVibes-mac-x64-0.1.17.dmg', 'linked-cache', 'ready.json', 'v0.1.18'].sort());
+  } finally { await rm(root, { recursive: true }); }
+});
 
 test('companion detection and platform selection do not guess incompatible architectures', () => {
   assert.equal(installedCompanion('arara-code', 'darwin', '/test', {}, path => path === '/Applications/Arara Code.app'), '/Applications/Arara Code.app');

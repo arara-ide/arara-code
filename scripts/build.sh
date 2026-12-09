@@ -192,6 +192,7 @@ if [[ "${OS_NAME}" == "linux" ]]; then
     npm run gulp "vscode-linux-${VSCODE_ARCH}-min-packing"
   )
   find "VSCode-linux-${VSCODE_ARCH}" -print0 | xargs -0 touch -c
+  node "${ROOT}/scripts/embed-arara-desktop.cjs" embed linux "${VSCODE_ARCH}" "VSCode-linux-${VSCODE_ARCH}"
   mkdir -p "VSCode-linux-${VSCODE_ARCH}/resources/app/resources"
   cp -R "vscode/.build/arara-terminal" "VSCode-linux-${VSCODE_ARCH}/resources/app/resources/"
   ELECTRON_RUN_AS_NODE=1 "VSCode-linux-${VSCODE_ARCH}/arara-code" "${ROOT}/scripts/test-terminal.cjs" "${WORK}/VSCode-linux-${VSCODE_ARCH}/resources/app"
@@ -220,6 +221,7 @@ elif [[ "${OS_NAME}" == "windows" ]]; then
     node build/lib/policies/policyGenerator.ts build/lib/policies/policyData.jsonc win32
     npm run gulp "vscode-win32-${VSCODE_ARCH}-min-packing"
   )
+  node "${ROOT}/scripts/embed-arara-desktop.cjs" embed win32 "${VSCODE_ARCH}" "VSCode-win32-${VSCODE_ARCH}"
   (
     export SHOULD_BUILD_CLI="no" SHOULD_BUILD_REH="no" SHOULD_BUILD_REH_WEB="no"
     export SHOULD_BUILD_MSI="no" SHOULD_BUILD_MSI_NOUP="no"
@@ -252,6 +254,7 @@ else
   APP=""
   for APP in "VSCode-darwin-${VSCODE_ARCH}"/*.app; do break; done
   [[ -d "${APP}" ]] || { echo "! .app não encontrado em VSCode-darwin-${VSCODE_ARCH}" >&2; exit 1; }
+  node "${ROOT}/scripts/embed-arara-desktop.cjs" embed darwin "${VSCODE_ARCH}" "${APP}"
   bash "${ROOT}/scripts/sign-macos.sh" "${APP}"
   OUT="${ROOT}/dist"
   mkdir -p "${OUT}"

@@ -2,13 +2,54 @@
 
 const { createHash, randomUUID } = require('node:crypto');
 const { createReadStream, createWriteStream, existsSync } = require('node:fs');
-const { mkdir, readFile, rename, unlink } = require('node:fs/promises');
+const { lstat, mkdir, readFile, readdir, rename, unlink } = require('node:fs/promises');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { homedir } = require('node:os');
 const { join, basename } = require('node:path');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { newerVersion } = require('./version');
+const { newerVersion, versionPattern } = require('./version');
 const { installedStoreCompanion, latestStoreVersion } = require('./store');
+const companionDownloadRoot = product => join(homedir(), '.arara', 'companion-downloads', product);
+const macVersion = version => typeof version === 'string' ? version.replace(/^v/, '') : '';
+
+async function installedMacCompanionVersion(app, execute = promisify(execFile)) {
+  const { stdout } = await execute('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(app, 'Contents', 'Info.plist')]);
+  return stdout.trim();
+}
+
+async function pruneInstalledMacCompanion(product, current, root = companionDownloadRoot(product)) {
+  const installed = macVersion(current);
+  if (!versionPattern.test(installed)) return;
+  const pattern = product === 'arara-vibes' ? /^AraraVibes-(?:mac|darwin)-(?:arm64|x64|universal)-v?(\d+\.\d+\.\d+)\.dmg$/i
+    : product === 'arara-code' ? /^AraraCode-(?:mac|darwin)-(?:arm64|x64|universal)-v?(\d+\.\d+\.\d+)\.dmg$/i : undefined;
+  if (!pattern) return;
+  const discard = name => {
+    const version = pattern.exec(name)?.[1];
+    return version && !newerVersion(version, installed);
+  };
+  const ignoreMissing = error => { if (error.code !== 'ENOENT') throw error; };
+  const entries = directory => readdir(directory, { withFileTypes: true }).catch(ignoreMissing);
+  const prune = async (directory, files) => {
+    for (const entry of files) {
+      if (entry.isFile() && discard(entry.name)) await unlink(join(directory, entry.name)).catch(ignoreMissing);
+    }
+    if (files.some(entry => entry.name === 'ready.json' && entry.isFile())) {
+      const metadata = join(directory, 'ready.json');
+      const ready = await readFile(metadata, 'utf8').then(JSON.parse).catch(() => undefined);
+      if (typeof ready?.file === 'string' && discard(ready.file)) await unlink(metadata).catch(ignoreMissing);
+    }
+  };
+  if (!(await lstat(root).catch(ignoreMissing))?.isDirectory()) return;
+  const files = await entries(root) ?? [];
+  await prune(root, files);
+  for (const entry of files) {
+    if (!entry.isDirectory() || !versionPattern.test(macVersion(entry.name))) continue;
+    const directory = join(root, entry.name);
+    await prune(directory, await entries(directory) ?? []);
+  }
+}
 
 function installedCompanion(product, platform = process.platform, home = homedir(), env = process.env, exists = existsSync) {
   if (platform === 'win32') {
@@ -58,7 +99,7 @@ async function digest(file) {
 async function prepareCompanion(product, options = {}) {
   if (!['arara-code', 'arara-vibes'].includes(product)) throw new Error('Unknown companion');
   if ((options.platform || process.platform) === 'win32') throw new Error('Use the Microsoft Store to install or update this product');
-  const root = options.root || join(homedir(), '.arara', 'companion-downloads', product);
+  const root = options.root || companionDownloadRoot(product);
   const get = options.fetch || fetch;
   const signal = options.signal || AbortSignal.timeout(30 * 60_000);
   await mkdir(root, { recursive: true, mode: 0o700 });
@@ -103,4 +144,4 @@ async function prepareCompanion(product, options = {}) {
   } finally { await unlink(partial).catch(() => undefined); }
 }
 
-module.exports = { installedCompanion, companionAsset, prepareCompanion, latestCompanion, ...require('./store'), ...require('./mac-install'), ...require('./linux-install') };
+module.exports = { installedCompanion, installedMacCompanionVersion, pruneInstalledMacCompanion, companionAsset, prepareCompanion, latestCompanion, ...require('./store'), ...require('./mac-install'), ...require('./linux-install') };
