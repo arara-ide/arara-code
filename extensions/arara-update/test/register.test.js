@@ -16,13 +16,13 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function harness({ platform = 'linux', product = {}, appRoot = '/usr/share/arara-code/resources/app', language = 'en', remoteName, extensionKind = 1, translated = false } = {}) {
+function harness({ platform = 'linux', product = {}, appRoot = '/usr/share/arara-code/resources/app', language = 'en', remoteName, extensionKind = 1, translated = false, background = false } = {}) {
   const state = {
     translated, macInstalls: [], macInstall: async () => {},
     external: [],
     product: { version: '1.135.06700', ...product }, executed: [], messages: [], errors: [], terminals: [], closeListeners: [],
     information: () => undefined, dialogs: [], command: undefined, checker: undefined, downloads: undefined, spawned: [], execFiles: [],
-    execFile: async () => {}, removed: [], latest: async () => null, prepare: async () => ready, cached: async () => ready, startup: async () => null,
+    execFile: async () => {}, removed: [], latest: async () => null, prepare: async () => ready, cached: async () => ready, startup: async () => null, startupVersions: [],
   };
   const vscode = {
     ExtensionKind: { UI: 1, Workspace: 2 },
@@ -58,7 +58,7 @@ function harness({ platform = 'linux', product = {}, appRoot = '/usr/share/arara
     constructor(root, target) { this.root = root; this.target = target; state.downloads = this; }
     prepare(version) { return state.prepare(version); }
     cached(version) { return state.cached(version); }
-    startup(current) { return state.startup(current); }
+    startup(current) { state.startupVersions.push(current); return state.startup(current); }
   }
   const deps = {
     readFileSync: () => JSON.stringify(state.product), existsSync: () => true,
@@ -72,7 +72,8 @@ function harness({ platform = 'linux', product = {}, appRoot = '/usr/share/arara
       return child;
     },
     macMainPid: async () => 1234, installMacDmg: async (...args) => { state.macInstalls.push(args); return state.macInstall(...args); },
-    homedir: () => '/home/user', platform, arch: 'x64', env: { PATH: '/bin' }, Checker, Downloads, StoreChecker: class { constructor(options) { state.store = options; } start() {} dispose() {} }, translated: () => state.translated === true,
+    homedir: () => '/home/user', platform, arch: 'x64', env: { PATH: '/bin', ...(background ? { ARARA_VIBES_BACKGROUND: '1' } : {}) }, Checker, Downloads, StoreChecker: class { constructor(options) { state.store = options; } start() {} dispose() {} }, translated: () => state.translated === true,
+    installedCompanion: () => '/Applications/Arara Code.app', installedMacCompanionVersion: async () => ready.version,
   };
   const subscriptions = [];
   const context = { subscriptions, extension: { extensionKind }, globalStorageUri: { fsPath: '/storage' } };
@@ -91,6 +92,16 @@ function harness({ platform = 'linux', product = {}, appRoot = '/usr/share/arara
 afterEach(() => { setLanguage('en'); mock.timers.reset(); });
 
 describe('update button', () => {
+  it('cleans the hidden Mac host using the installed editor version without starting a second downloader', async () => {
+    const h = harness({ platform: 'darwin', background: true });
+    await tick();
+    assert.deepEqual(h.state.startupVersions, [ready.version]);
+    assert.equal(h.state.checker.started, undefined);
+    const editor = harness({ platform: 'darwin' });
+    await tick();
+    assert.deepEqual(editor.state.startupVersions, ['1.135.06700']);
+    assert.equal(editor.state.checker.started, true);
+  });
   it('uses the Microsoft Store for Store installs: hidden until the catalog has a newer version, then opens the product page', async () => {
     const h = harness({ platform: 'win32', appRoot: 'C:\\Program Files\\WindowsApps\\AraraCode.AraraCode_1.135.7347.0_x64__r0jhj54qmdcam\\resources\\app' });
     assert.equal(h.state.downloads, undefined);

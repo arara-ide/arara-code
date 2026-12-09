@@ -1,0 +1,10 @@
+{
+  "version": "0.1.1",
+  "repo": "https://github.com/arara-ide/arara-desktop",
+  "assets": {
+    "darwin-arm64": "060f0eb941943f6713bb4abbe2559e489d09984f52a76df4182bbc6dd8bf2520",
+    "darwin-x64": "a28bafc38147653c5afac7e6b0d343c46de05bf51fd7aa1550ea3fc6d70edbcb",
+    "linux-x64": "1b27fe000249db32d204366fe1d52c6f53e841990c8e877456cb8942fe08091d",
+    "win32-x64": "9fe0e1b6c71c72d9ad0e6eafd3d0d28d81d2903cc6b6a6f0d466f0b22d99fbd8"
+  }
+}

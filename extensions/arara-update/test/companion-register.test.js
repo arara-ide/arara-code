@@ -7,10 +7,10 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 afterEach(() => mock.timers.reset());
 
 function harness(choice = 'Install Arara Vibes') {
-  const state = { installs: [], external: [], errors: [], messages: [], downloads: 0, choice };
+  const state = { installs: [], cleanup: [], external: [], errors: [], messages: [], downloads: 0, choice };
   const context = { subscriptions: [] };
   const vscode = { env: { language: 'en', openExternal: async uri => { state.external.push(uri); return true; } }, ProgressLocation: { Notification: 15 }, Uri: { file: file => file, parse: value => value }, window: { showInformationMessage: async text => { state.messages.push(text); if (text.includes('could not')) state.errors.push(text); return state.choice; }, withProgress: (_options, work) => work() } };
-  const deps = { env: {}, platform: 'darwin', installedCompanion: () => false, prepareCompanion: async () => { state.downloads++; return '/cache/Vibes.dmg'; }, installMacDmg: async (...args) => state.installs.push(args) };
+  const deps = { env: {}, platform: 'darwin', installedCompanion: () => false, installedMacCompanionVersion: async () => '0.1.17', pruneInstalledMacCompanion: async (...args) => state.cleanup.push(args), prepareCompanion: async () => { state.downloads++; return '/cache/Vibes.dmg'; }, installMacDmg: async (...args) => { state.installs.push(args); return '/Applications/Arara Vibes.app'; } };
   return { state, context, vscode, deps };
 }
 
@@ -18,6 +18,17 @@ test('the Install button installs the prepared Mac companion directly', async ()
   mock.timers.enable({ apis: ['setTimeout'] }); const h = harness();
   registerCompanion(h.context, h.vscode, h.deps); mock.timers.tick(20 * 60_000); await tick();
   assert.deepEqual(h.state.installs, [['/cache/Vibes.dmg', 'arara-vibes']]); assert.deepEqual(h.state.external, []);
+  assert.deepEqual(h.state.cleanup, [['arara-vibes', '0.1.17']]);
+});
+
+test('an already installed Mac companion removes obsolete downloads without launching the recommender', async () => {
+  const h = harness();
+  h.deps.installedCompanion = () => '/Applications/Arara Vibes.app';
+  registerCompanion(h.context, h.vscode, h.deps);
+  await tick();
+  assert.deepEqual(h.state.cleanup, [['arara-vibes', '0.1.17']]);
+  assert.equal(h.context.subscriptions.length, 0);
+  assert.equal(h.state.downloads, 0);
 });
 
 test('dismissal and disposal never install the companion', async () => {
@@ -32,6 +43,7 @@ test('an installation failure reports a result and preserves the running IDE', a
   mock.timers.enable({ apis: ['setTimeout'] }); const h = harness(); h.deps.installMacDmg = async () => { throw new Error('Permission denied'); };
   registerCompanion(h.context, h.vscode, h.deps); mock.timers.tick(20 * 60_000); await tick();
   assert.equal(h.state.errors.length, 1);
+  assert.deepEqual(h.state.cleanup, []);
 });
 
 test('recommends Vibes only after twenty minutes on every platform', async () => {
