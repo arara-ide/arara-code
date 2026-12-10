@@ -236,6 +236,7 @@ else
   . prepare_vscode.sh
   embed_active_extensions
   embed_arara_update
+  node "${ROOT}/scripts/stage-macos-icon-theme.cjs" configure "${WORK}/vscode/product.json"
   (
     cd vscode
     export NODE_OPTIONS="--max-old-space-size=${MAX_OLD_SPACE_SIZE}"
@@ -255,6 +256,7 @@ else
   for APP in "VSCode-darwin-${VSCODE_ARCH}"/*.app; do break; done
   [[ -d "${APP}" ]] || { echo "! .app não encontrado em VSCode-darwin-${VSCODE_ARCH}" >&2; exit 1; }
   node "${ROOT}/scripts/embed-arara-desktop.cjs" embed darwin "${VSCODE_ARCH}" "${APP}"
+  node "${ROOT}/scripts/stage-macos-icon-theme.cjs" stage "${APP}"
   bash "${ROOT}/scripts/sign-macos.sh" "${APP}"
   OUT="${ROOT}/dist"
   mkdir -p "${OUT}"
