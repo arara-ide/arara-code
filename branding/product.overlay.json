@@ -38,6 +38,9 @@
   "linkProtectionTrustedDomains": [
     "*"
   ],
+  "trustedExtensionProtocolHandlers": [
+    "arara.arara-ai"
+  ],
   "builtInExtensionsEnabledWithAutoUpdates": [
     "GitHub.copilot-chat",
     "arara.arara-ai",

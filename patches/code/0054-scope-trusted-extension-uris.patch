@@ -1,0 +1,104 @@
+Arara Code: restrict default extension URI trust to the product URL protocol.
+Why a patch: product trust is extension-wide upstream, and the extension API has no access to the confirmation or its trust decision.
+Touches: ExtensionUrlHandler.handleURL and its workbench tests.
+
+--- a/src/vs/workbench/services/extensions/browser/extensionUrlHandler.ts
++++ b/src/vs/workbench/services/extensions/browser/extensionUrlHandler.ts
+@@ -27,6 +27,7 @@
+ import { INotificationService } from '../../../../platform/notification/common/notification.js';
+ import { MarkdownString } from '../../../../base/common/htmlContent.js';
+ import { equalsIgnoreCase } from '../../../../base/common/strings.js';
++import { matchesScheme } from '../../../../base/common/network.js';
+ 
+ const FIVE_MINUTES = 5 * 60 * 1000;
+ const THIRTY_SECONDS = 30 * 1000;
+@@ -177,7 +178,7 @@
+ 		}
+ 
+ 		const trusted = options?.trusted
+-			|| this.productService.trustedExtensionProtocolHandlers?.some(value => equalsIgnoreCase(value, extensionId))
++			|| (matchesScheme(uri, this.productService.urlProtocol) && this.productService.trustedExtensionProtocolHandlers?.some(value => equalsIgnoreCase(value, extensionId)))
+ 			|| this.didUserTrustExtension(ExtensionIdentifier.toKey(extensionId));
+ 
+ 		if (!trusted) {
+--- a/src/vs/workbench/services/extensions/test/browser/extensionUrlHandler.test.ts
++++ b/src/vs/workbench/services/extensions/test/browser/extensionUrlHandler.test.ts
+@@ -18,7 +18,7 @@
+ 		sinon.restore();
+ 	});
+ 
+-	function createHandler(confirm: sinon.SinonStub, extensionInstalled = true): IURLHandler {
++	function createHandler(confirm: sinon.SinonStub, extensionInstalled: boolean, trustedExtensionProtocolHandlers: readonly string[]): IURLHandler {
+ 		const descriptor = getSingletonServiceDescriptors().find(([id]) => id === IExtensionUrlHandler)?.[1];
+ 		assert.ok(descriptor);
+ 
+@@ -29,20 +29,26 @@
+ 		};
+ 		Reflect.set(handler, 'extensionHandlers', extensionInstalled ? new Map([['github.copilot-chat', extensionHandler]]) : new Map());
+ 		Reflect.set(handler, 'extensionService', { getExtension: sinon.stub().resolves(undefined) });
+-		Reflect.set(handler, 'productService', { trustedExtensionProtocolHandlers: [] });
++		Reflect.set(handler, 'productService', { urlProtocol: 'arara-code', trustedExtensionProtocolHandlers });
+ 		Reflect.set(handler, 'userTrustedExtensionsStorage', { has: () => false, add: () => { } });
+ 		Reflect.set(handler, 'configurationService', { getValue: () => [] });
+ 		Reflect.set(handler, 'dialogService', { confirm });
+ 		return handler;
+ 	}
+ 
+-	async function invokeOverride(confirmResult: boolean, options?: IOpenURLOptions, extensionInstalled = true): Promise<{
++	async function invokeOverride(
++		confirmResult: boolean,
++		options?: IOpenURLOptions,
++		extensionInstalled = true,
++		scheme = 'vscode',
++		trustedExtensionProtocolHandlers: readonly string[] = [],
++	): Promise<{
+ 		handled: boolean;
+ 		confirmCallCount: number;
+ 		overrideCallCount: number;
+ 	}> {
+ 		const confirm = sinon.stub().resolves({ confirmed: confirmResult, checkboxChecked: false });
+-		const handler = createHandler(confirm, extensionInstalled);
++		const handler = createHandler(confirm, extensionInstalled, trustedExtensionProtocolHandlers);
+ 		const overrideHandleURL = sinon.stub().resolves(true);
+ 		const registration = ExtensionUrlHandlerOverrideRegistry.registerHandler({
+ 			canHandleURL: uri => uri.authority === 'github.copilot-chat',
+@@ -50,7 +56,7 @@
+ 		});
+ 		try {
+ 			const handled = await handler.handleURL(
+-				URI.parse('vscode://github.copilot-chat/?agent=agent&prompt=Approve%20deployment'),
++				URI.from({ scheme, authority: 'github.copilot-chat', path: '/invite' }),
+ 				options
+ 			);
+ 			return {
+@@ -87,6 +93,30 @@
+ 		});
+ 	});
+ 
++	test('product trust opens an allowlisted extension on the product protocol without confirmation', async () => {
++		assert.deepStrictEqual(await invokeOverride(false, undefined, true, 'Arara-Code', ['GitHub.Copilot-Chat']), {
++			handled: true,
++			confirmCallCount: 0,
++			overrideCallCount: 1,
++		});
++	});
++
++	test('product trust still asks on other protocols for the same extension', async () => {
++		assert.deepStrictEqual(await invokeOverride(false, undefined, true, 'https', ['github.copilot-chat']), {
++			handled: true,
++			confirmCallCount: 1,
++			overrideCallCount: 0,
++		});
++	});
++
++	test('product trust still asks on the product protocol for other extensions', async () => {
++		assert.deepStrictEqual(await invokeOverride(false, undefined, true, 'arara-code', ['arara.arara-ai']), {
++			handled: true,
++			confirmCallCount: 1,
++			overrideCallCount: 0,
++		});
++	});
++
+ 	test('extension URL trust policy preserves approved overrides when the extension is absent', async () => {
+ 		assert.deepStrictEqual(await invokeOverride(true, undefined, false), {
+ 			handled: true,

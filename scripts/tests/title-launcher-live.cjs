@@ -5,10 +5,11 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { setTimeout: delay } = require('node:timers/promises');
 const { _electron: electron } = require(process.env.PLAYWRIGHT_PATH || '../../../arara-browser/node_modules/playwright');
-const catalog = require('../../locales/en.json');
+const locale = process.argv[2] || 'en';
+const catalog = require(`../../locales/${locale.split('-')[0]}.json`);
 
 const root = path.resolve(__dirname, '../..');
-const source = path.join(root, '.work/vscodium/vscode');
+const source = process.env.ARARA_CODE_SOURCE || path.join(root, '.work/vscodium/vscode');
 const product = require(path.join(source, 'product.json'));
 const executable = process.platform === 'darwin' ? path.join(product.nameLong + '.app', 'Contents/MacOS', product.nameShort)
   : process.platform === 'win32' ? product.nameShort + '.exe' : product.applicationName;
@@ -40,57 +41,63 @@ async function verify(directory, fixture) {
   const app = await electron.launch({
     executablePath: process.env.ARARA_ELECTRON_PATH || path.join(source, '.build/electron', executable),
     cwd: source, env, args: ['.', workspace, '--no-sandbox', '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
-      '--locale=en', `--user-data-dir=${profile}`, `--extensions-dir=${path.join(directory, 'extensions')}`,
+      `--locale=${locale}`, `--user-data-dir=${profile}`, `--extensions-dir=${path.join(directory, 'extensions')}`,
       `--builtin-extensions-dir=${path.join(directory, 'builtins')}`, `--extensionDevelopmentPath=${fixture}`],
   });
   try {
     const page = await app.firstWindow();
+    if (locale !== 'en' && await page.evaluate(() => globalThis._VSCODE_NLS_LANGUAGE === 'en')) {
+      console.log('Development host uses English. Rendering the workbench with the ' + locale + ' catalog fixture.');
+      await page.addInitScript(language => Object.defineProperty(globalThis, '_VSCODE_NLS_LANGUAGE', {
+        configurable: true, get: () => language, set() {},
+      }), locale);
+      await page.reload();
+    }
     page.setDefaultTimeout(8000);
     const titleBar = page.locator('.part.titlebar');
-    const launcher = titleBar.getByRole('button', { name: catalog.Arara, exact: true });
+    const button = key => titleBar.getByRole('button', { name: catalog[key], exact: true });
+    const launcher = button('Arara Chat');
+    const orchestra = button('Orchestra');
+    const friends = button('Friends');
     const update = titleBar.locator('.arara-update-action > .action-label');
+    await launcher.waitFor({ timeout: 35000 });
     const background = control => control.evaluate(element => getComputedStyle(element).backgroundColor);
-    const foreground = control => control.evaluate(element => getComputedStyle(element).color);
-    await update.waitFor({ timeout: 35000 });
-    const defaultColor = await background(update);
-    assert.notEqual(defaultColor, 'rgba(0, 0, 0, 0)');
-    assert.equal(await background(launcher), defaultColor);
-    assert.equal(await foreground(launcher), await foreground(update));
-    await update.hover();
-    const hoverColor = await background(update);
-    assert.notEqual(hoverColor, defaultColor);
-    await launcher.hover();
-    assert.equal(await background(launcher), hoverColor);
-
-    await page.mouse.move(0, 0);
-    await update.focus();
+    const primary = await background(update);
+    assert.notEqual(primary, 'rgba(0, 0, 0, 0)');
+    let right = 0;
+    for (const control of [update, orchestra, launcher, friends]) {
+      const box = await control.boundingBox();
+      assert.ok(box && box.x >= right, 'Update, Orchestra, Chat and Friends appear in order');
+      right = box.x + box.width;
+      if (control !== update) assert.notEqual(await background(control), primary);
+    }
+    await launcher.click();
+    await launcher.press('Enter');
+    await friends.click();
+    for (const open of [() => launcher.click({ button: 'right' }), () => launcher.press('Shift+F10')]) {
+      await open();
+      const menu = page.getByRole('menu').filter({ hasText: catalog['Arara settings'] });
+      await menu.waitFor();
+      assert.equal(await menu.getByRole('menuitem').count(), 5);
+      for (const key of ['Open Obsidian', 'Sync Obsidian vault', 'Export Obsidian workspace', 'Import Obsidian workspace', 'Arara settings']) {
+        assert.equal(await menu.getByRole('menuitem', { name: catalog[key], exact: true }).count(), 1);
+      }
+      await page.keyboard.press('Escape');
+      assert.ok(await launcher.evaluate(element => document.activeElement === element));
+    }
     await page.keyboard.press('ArrowLeft');
-    const focusOutline = control => control.evaluate(element => {
-      const style = getComputedStyle(element);
-      return [style.outlineStyle, style.outlineColor, style.outlineWidth];
-    });
-    assert.equal(await launcher.evaluate(element => element === document.activeElement), true);
-    const launcherOutline = await focusOutline(launcher);
-    assert.notEqual(launcherOutline[0], 'none');
-    await page.keyboard.press('ArrowRight');
-    assert.equal(await update.evaluate(element => element === document.activeElement), true);
-    assert.deepEqual(await focusOutline(update), launcherOutline);
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('Enter');
-    const menu = page.getByRole('menu').filter({ hasText: catalog['Open Orchestra'] });
-    const orchestra = menu.getByRole('menuitem', { name: catalog['Open Orchestra'] });
-    await orchestra.waitFor();
-    assert.equal(await menu.getByRole('menuitem', { name: catalog['Show Arara Chat'] }).count(), 1);
-    assert.equal(await menu.getByRole('menuitem', { name: catalog['Open Arara Bot'] }).count(), 0);
-    await page.keyboard.press('ArrowDown');
-    assert.equal(await orchestra.evaluate(element => element === document.activeElement), true);
+    assert.ok(await orchestra.evaluate(element => element === document.activeElement), 'Orchestra receives keyboard focus');
     await page.keyboard.press('Enter');
     const deadline = Date.now() + 8000;
     while (!await fs.stat(opened).catch(() => null)) {
       assert.ok(Date.now() < deadline, 'The Orchestra command did not run');
       await delay(50);
     }
-    console.log('PASS: title launcher matches Update, opens with keyboard, hides Bot and runs Orchestra.');
+    assert.equal(await fs.readFile(path.join(workspace, 'actions'), 'utf8'), 'chat chat friends ');
+    console.log('PASS: title buttons, primary commands, context menu, keyboard and focus (' + locale + ').');
+  } catch (error) {
+    console.error('Commands:', await fs.readFile(path.join(workspace, 'actions'), 'utf8').catch(() => 'none'));
+    throw error;
   } finally {
     const watchdog = setTimeout(() => app.process().kill('SIGKILL'), 5000);
     try {
@@ -116,7 +123,11 @@ const vscode = require('vscode');
 exports.activate = async context => {
   context.subscriptions.push(vscode.commands.registerCommand('arara.ui.titleLauncher3.run', () =>
     fs.writeFile(path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, 'orchestra-opened'), '')));
-  for (const key of ['arara.ui.titleLauncher', 'arara.ui.titleLauncher2', 'arara.ui.titleLauncher3', 'arara.update.available']) {
+  for (const [slot, name] of [['arara.ui.titleLauncher', 'chat'], ['arara.ui.titleLauncher4', 'friends']]) {
+    context.subscriptions.push(vscode.commands.registerCommand(slot + '.run', () =>
+      fs.appendFile(path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, 'actions'), name + ' ')));
+  }
+  for (const key of ['arara.obsidian.available', 'arara.ui.titleLauncher4', 'arara.ui.titleLauncher', 'arara.ui.titleLauncher2', 'arara.ui.titleLauncher3', 'arara.update.available']) {
     await vscode.commands.executeCommand('setContext', key, true);
   }
 };`);

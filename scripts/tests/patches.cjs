@@ -40,8 +40,6 @@ try {
   const menus = new Map();
   const compatibility = new Map();
   const viewItems = new Map();
-  class SubmenuItemAction {}
-  class SubmenuEntryActionViewItem {}
   class MenuItemAction {}
   class MenuEntryActionViewItem {}
   const MenuId = class {
@@ -49,13 +47,11 @@ try {
   };
   for (const name of ['LayoutControlMenu', 'MenubarViewMenu', 'MenubarPreferencesMenu', 'GlobalActivity']) MenuId[name] = new MenuId(name);
   vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace(/@(IContextKeyService|IActionViewItemService) /g, '')), {
-    Codicon: { sparkle: 'sparkle', organization: 'organization' },
+    Codicon: { wand: 'wand', organization: 'organization' },
     Disposable: class { _register() {} },
-    ThemeIcon: { asClassNameArray: icon => ['codicon', `codicon-${icon}`] },
+    ThemeIcon: { fromId: id => id },
     localize: (_, title) => title,
     MenuId,
-    SubmenuItemAction,
-    SubmenuEntryActionViewItem,
     MenuItemAction,
     MenuEntryActionViewItem,
     MenuRegistry: {
@@ -80,24 +76,26 @@ try {
       } },
     ),
   });
-  const [titleEntry, friendsEntry] = menus.get(MenuId.LayoutControlMenu);
+  const [orchestraEntry, titleEntry, friendsEntry] = menus.get(MenuId.LayoutControlMenu);
   const [viewEntry] = menus.get(MenuId.MenubarViewMenu);
-  assert.equal(menus.get(MenuId.LayoutControlMenu).length, 2);
+  assert.equal(menus.get(MenuId.LayoutControlMenu).length, 3);
   assert.equal(friendsEntry.command.id, 'arara.ui.titleLauncher4.run');
   assert.equal(friendsEntry.command.title, 'Friends');
   assert.equal(friendsEntry.command.icon, 'organization');
   assert.equal(friendsEntry.group, 'navigation');
-  assert.ok(friendsEntry.order > titleEntry.order && friendsEntry.order < 0, 'Friends sits right of the Arara submenu');
+  assert.ok(friendsEntry.order > titleEntry.order && friendsEntry.order < 0, 'Friends sits right of Arara Chat');
   assert.ok(friendsEntry.when({ 'arara.ui.titleLauncher4': true }));
   assert.ok(!friendsEntry.when({ 'arara.ui.titleLauncher4': true, auxiliary: true }));
   assert.ok(!friendsEntry.when({ 'arara.ui.titleLauncher': 'Arara AI' }));
-  assert.equal(viewEntry.submenu, titleEntry.submenu);
-  assert.equal(titleEntry.title, 'Arara');
-  assert.equal(titleEntry.group, 'navigation');
-  assert.equal(titleEntry.icon, 'sparkle');
+  assert.equal(viewEntry.title, 'Arara');
+  assert.deepEqual([orchestraEntry.command.title, titleEntry.command.title], ['Orchestra', 'Arara Chat']);
+  assert.deepEqual([orchestraEntry.command.icon, titleEntry.command.icon], ['wand', 'arara-logo']);
+  assert.ok(orchestraEntry.order < titleEntry.order);
+  assert.equal(titleEntry.command.id, 'arara.ui.titleLauncher.run');
+  assert.equal(orchestraEntry.command.id, 'arara.ui.titleLauncher3.run');
   const updateOrders = [...fs.readFileSync(path.join(root, 'patches/code/0015-ide-update.patch'), 'utf8').matchAll(/id: MenuId\.LayoutControlMenu, group: 'navigation', order: (-?[\d.]+)/g)].map(match => Number(match[1]));
   assert.ok(updateOrders.length > 0, 'Update and Updating are in the title bar');
-  assert.ok(updateOrders.every(order => titleEntry.order > order && titleEntry.order < 0), 'the AI sparkle launcher sits right of Update/Updating');
+  assert.ok(updateOrders.every(order => orchestraEntry.order > order && titleEntry.order < 0), 'Orchestra sits right of Update/Updating');
   const visible = (menu, state) => menus.get(menu).filter(item => item.when(state));
   const configured = {
     'arara.ui.titleLauncher': 'Arara AI',
@@ -107,10 +105,10 @@ try {
   };
   const panels = ['arara.ui.titleLauncher3.run', 'arara.ui.titleLauncher.run'];
   const obsidian = ['arara.obsidian.open', 'arara.obsidian.sync', 'arara.obsidian.export', 'arara.obsidian.import'];
-  const actions = (state) => visible(titleEntry.submenu, state).map(item => item.command.id);
+  const actions = (state) => visible(viewEntry.submenu, state).map(item => item.command.id);
   assert.deepEqual(actions(configured), [...panels, ...obsidian, 'arara.openSettings']);
-  assert.deepEqual(visible(titleEntry.submenu, configured).slice(0, panels.length).map(item => item.command.title), ['Open Orchestra', 'Show Arara Chat']);
-  const activeChat = visible(titleEntry.submenu, { ...configured, 'arara.ui.titleLauncher.active': true }).filter(item => item.command.id === panels[1]);
+  assert.deepEqual(visible(viewEntry.submenu, configured).slice(0, panels.length).map(item => item.command.title), ['Open Orchestra', 'Show Arara Chat']);
+  const activeChat = visible(viewEntry.submenu, { ...configured, 'arara.ui.titleLauncher.active': true }).filter(item => item.command.id === panels[1]);
   assert.deepEqual(activeChat.map(item => [item.command.title, item.command.tooltip]), [['Minimize Arara Chat', 'Minimize Arara Chat']]);
   const botOnly = { 'arara.ui.titleLauncher2': 'Bots' };
   assert.deepEqual(actions(botOnly), []);
@@ -126,7 +124,7 @@ try {
   for (const menu of [MenuId.MenubarPreferencesMenu, MenuId.GlobalActivity]) {
     assert.equal(visible(menu, configured)[0].command.id, 'arara.openSettings');
   }
-  assert.equal(viewItems.size, 2);
+  assert.equal(viewItems.size, 3);
   const friendsAction = new MenuItemAction();
   const friendsInstantiation = { createInstance: (ViewItem, action) => { assert.equal(action, friendsAction); return ViewItem; } };
   assert.ok(viewItems.get('arara.ui.titleLauncher4.run')(friendsAction, {}, friendsInstantiation).prototype instanceof MenuEntryActionViewItem);
@@ -137,17 +135,14 @@ try {
   assert.doesNotMatch(launcherCss, /#[0-9a-f]{3,8}\b/i);
   assert.ok(source.includes("friendsLauncher + '.badge'"));
   assert.ok(source.includes("classList.toggle('arara-title-badge'"));
-  const factory = viewItems.get(`submenuitem.${titleEntry.submenu.id}`);
-  const submenuAction = new SubmenuItemAction();
-  const instantiation = { createInstance: (ViewItem, action, options) => {
-    assert.equal(ViewItem, SubmenuEntryActionViewItem);
-    assert.equal(action, submenuAction);
-    assert.deepEqual([...options.classNames], ['codicon', 'codicon-sparkle', 'arara-title-launcher']);
-    assert.equal(options.hoverDelegate, 'titlebar');
-    return ViewItem;
-  } };
-  assert.equal(factory(submenuAction, { hoverDelegate: 'titlebar' }, instantiation), SubmenuEntryActionViewItem);
-  assert.equal(factory({}, {}, instantiation), undefined);
+  const chatMenu = [...menus.keys()].find(menu => menu.id === 'AraraChatContext');
+  assert.deepEqual(visible(chatMenu, configured).map(item => item.command.id), [...obsidian, 'arara.openSettings']);
+  assert.deepEqual(visible(chatMenu, { 'arara.ui.titleLauncher': true }).map(item => item.command.id), ['arara.openSettings']);
+  for (const entry of [titleEntry, orchestraEntry]) {
+    const factory = viewItems.get(entry.command.id);
+    assert.ok(factory(friendsAction, {}, friendsInstantiation).prototype instanceof MenuEntryActionViewItem);
+    assert.equal(factory({}, {}, friendsInstantiation), undefined);
+  }
   assert.deepEqual([...compatibility], [['arara.ui.titleLauncher2Available', true], ['arara.ui.titleLauncher3Available', true]]);
   assert.ok(!fs.readdirSync(path.join(root, 'patches/code')).some(name => name.includes('aux-bar-launcher')), 'the side bar header has no launcher');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }

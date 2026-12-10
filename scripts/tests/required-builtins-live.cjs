@@ -7,7 +7,7 @@ const { stageExtension } = require('../extension-layout.cjs');
 const { _electron: electron } = require(process.env.PLAYWRIGHT_PATH || '../../../arara-browser/node_modules/playwright');
 
 const root = path.resolve(__dirname, '../..');
-const source = path.join(root, '.work/vscodium/vscode');
+const source = process.env.ARARA_CODE_SOURCE || path.join(root, '.work/vscodium/vscode');
 const product = require(path.join(source, 'product.json'));
 const required = require('../../branding/product.overlay.json').requiredBuiltinExtensions;
 const mac = process.platform === 'darwin';
@@ -19,7 +19,7 @@ async function verify(directory, legacy) {
   const profile = path.join(directory, legacy ? 'legacy' : 'fresh');
   const storage = path.join(profile, 'User/globalStorage');
   fs.mkdirSync(storage, { recursive: true });
-  fs.writeFileSync(path.join(profile, 'User/settings.json'), JSON.stringify({ 'workbench.startupEditor': 'none', 'extensions.autoUpdate': false, 'update.mode': 'none', 'window.menuStyle': 'custom' }));
+  fs.writeFileSync(path.join(profile, 'User/settings.json'), JSON.stringify({ 'workbench.startupEditor': 'none', 'extensions.autoUpdate': false, 'update.mode': 'none', 'window.menuStyle': 'custom', 'editor.editContext': false }));
   const database = new DatabaseSync(path.join(storage, 'state.vscdb'));
   try {
     database.exec('CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
@@ -39,16 +39,14 @@ async function verify(directory, legacy) {
   });
   try {
     const page = await app.firstWindow();
-    const launcher = page.locator('.part.titlebar .action-label.codicon-sparkle');
-    await launcher.click({ timeout: 60000 });
-    await page.getByText('Open Orchestra', { exact: true }).last().click();
+    await page.locator('.part.titlebar').getByRole('button', { name: 'Orchestra', exact: true }).click({ timeout: 60000 });
     await page.locator('.tabs-container .tab').filter({ hasText: 'Orchestra' }).first().waitFor();
     await page.getByRole('tab', { name: /^Extensions/ }).first().click();
     for (const id of required) {
       const search = page.locator('.extensions-search-container .monaco-editor');
       await search.click();
       await page.keyboard.press(modifier + '+a');
-      await page.keyboard.insertText('@id:' + id);
+      await page.keyboard.type('@id:' + id);
       const row = page.locator('[data-extension-id="' + id + '"]');
       const name = await row.locator('.name').first().innerText();
       await row.click();
