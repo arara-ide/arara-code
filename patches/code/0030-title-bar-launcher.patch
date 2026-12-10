@@ -4,37 +4,47 @@ O submenu usa os menus e a toolbar nativos. O botão do topo compartilha o
 estilo primário de Atualizar e fica à direita dele (order -0.5; Atualizar usa -1). O menu Exibir mantém acesso com a toolbar
 escondida. O slot do Bot fica oculto e seu comando continua na extensão.
 Obsidian e configurações ficam em grupos secundários.
+O slot Amigos (arara.ui.titleLauncher4, order -0.4) fica logo à direita do
+submenu e também entra nele; arara.ui.titleLauncher4.badge liga um ponto via
+view item e media/araraTitleLauncher.css (só tokens de tema).
 
 Why a patch: MenuId.LayoutControlMenu não está exposto aos manifestos nem
-às APIs proposed. O core só registra os menus e mantém o gancho de
+às APIs proposed, então a extensão não consegue pôr botão nem badge na
+barra de título. O core só registra os menus e mantém o gancho de
 compatibilidade; a execução continua com os provedores dos comandos.
-Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.contribution.ts src/vs/workbench/workbench.desktop.main.ts
+Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.contribution.ts src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css src/vs/workbench/workbench.desktop.main.ts
 
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.contribution.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,115 @@
 +import { Codicon } from '../../../../base/common/codicons.js';
 +import { Disposable } from '../../../../base/common/lifecycle.js';
 +import { ThemeIcon } from '../../../../base/common/themables.js';
 +import { localize } from '../../../../nls.js';
 +import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
-+import { SubmenuEntryActionViewItem } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
-+import { MenuId, MenuRegistry, SubmenuItemAction } from '../../../../platform/actions/common/actions.js';
++import { MenuEntryActionViewItem, SubmenuEntryActionViewItem } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
++import { MenuId, MenuItemAction, MenuRegistry, SubmenuItemAction } from '../../../../platform/actions/common/actions.js';
 +import { ContextKeyExpr, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 +import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 +import { IsAuxiliaryWindowContext } from '../../../common/contextkeys.js';
++import './media/araraTitleLauncher.css';
 +
 +const launcherMenu = new MenuId('AraraTitleLauncher');
 +const launcherIcon = Codicon.sparkle;
 +const aiLauncher = 'arara.ui.titleLauncher';
 +const botLauncher = 'arara.ui.titleLauncher2';
 +const orchestraLauncher = 'arara.ui.titleLauncher3';
++const friendsLauncher = 'arara.ui.titleLauncher4';
++const friendsBadgeKey = friendsLauncher + '.badge';
++const friendsTitle = localize('arara.ui.titleLauncher4', "Friends");
++const friendsCommand = { id: `${friendsLauncher}.run`, title: friendsTitle, tooltip: friendsTitle, icon: Codicon.organization };
 +
 +const visibilityKey = aiLauncher + '.active';
 +const launchers = [
 +	{ key: orchestraLauncher, title: localize('arara.ui.titleLauncher3', "Open Orchestra") },
 +	{ key: aiLauncher, title: localize('arara.ui.titleLauncher.show', "Show Arara Chat"), when: ContextKeyExpr.not(visibilityKey) },
 +	{ key: aiLauncher, title: localize('arara.ui.titleLauncher.minimize', "Minimize Arara Chat"), when: ContextKeyExpr.has(visibilityKey) },
++	{ key: friendsLauncher, title: friendsTitle },
 +];
 +
 +const obsidianAvailable = ContextKeyExpr.has('arara.obsidian.available');
@@ -49,6 +59,13 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +	when: ContextKeyExpr.and(IsAuxiliaryWindowContext.negate(), hasActions),
 +	group: 'navigation',
 +	order: -0.5,
++});
++
++MenuRegistry.appendMenuItem(MenuId.LayoutControlMenu, {
++	command: friendsCommand,
++	when: ContextKeyExpr.and(IsAuxiliaryWindowContext.negate(), ContextKeyExpr.has(friendsLauncher)),
++	group: 'navigation',
++	order: -0.4,
 +});
 +
 +MenuRegistry.appendMenuItem(MenuId.MenubarViewMenu, {
@@ -80,6 +97,16 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +	MenuRegistry.appendMenuItem(menu, { command: settings, when: aiAvailable, group: '2_configuration', order: 2.5 });
 +}
 +
++class AraraBadgeActionViewItem extends MenuEntryActionViewItem {
++	override render(container: HTMLElement): void {
++		super.render(container);
++		const keys = new Set([friendsBadgeKey]);
++		const update = () => container.classList.toggle('arara-title-badge', this._contextKeyService.getContextKeyValue(friendsBadgeKey) === true);
++		update();
++		this._register(this._contextKeyService.onDidChangeContext(event => event.affectsSome(keys) && update()));
++	}
++}
++
 +class AraraTitleLauncherContribution extends Disposable implements IWorkbenchContribution {
 +	static readonly ID = 'workbench.contrib.araraTitleLauncher';
 +
@@ -94,6 +121,9 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +				classNames: [...ThemeIcon.asClassNameArray(launcherIcon), 'arara-title-launcher'],
 +			}) : undefined
 +		));
++		this._register(actionViewItemService.register(MenuId.LayoutControlMenu, friendsCommand.id, (action, options, instantiationService) =>
++			action instanceof MenuItemAction ? instantiationService.createInstance(AraraBadgeActionViewItem, action, options) : undefined
++		));
 +
 +		for (const key of [botLauncher, orchestraLauncher]) {
 +			contextKeyService.createKey(`${key}Available`, true);
@@ -102,6 +132,25 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +}
 +
 +registerWorkbenchContribution2(AraraTitleLauncherContribution.ID, AraraTitleLauncherContribution, WorkbenchPhase.BlockRestore);
+--- /dev/null
++++ b/src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css
+@@ -0,0 +1,16 @@
++.monaco-workbench .part.titlebar .action-item.arara-title-badge {
++	position: relative;
++}
++
++.monaco-workbench .part.titlebar .action-item.arara-title-badge::after {
++	content: '';
++	position: absolute;
++	top: 3px;
++	right: 3px;
++	width: 6px;
++	height: 6px;
++	border-radius: 50%;
++	background-color: var(--vscode-activityBarBadge-background);
++	box-shadow: 0 0 0 1px var(--vscode-titleBar-activeBackground);
++	pointer-events: none;
++}
 --- a/src/vs/workbench/workbench.desktop.main.ts
 +++ b/src/vs/workbench/workbench.desktop.main.ts
 @@ -199,5 +199,7 @@

@@ -33,26 +33,31 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arara-launcher-patch-'));
 try {
   const file = 'src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.contribution.ts';
   const patch = path.join(root, 'patches/code/0030-title-bar-launcher.patch');
-  execFileSync('git', ['apply', `--include=${file}`, '--check', patch], { cwd: dir });
-  execFileSync('git', ['apply', `--include=${file}`, patch], { cwd: dir });
+  const css = 'src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css';
+  execFileSync('git', ['apply', `--include=${file}`, `--include=${css}`, '--check', patch], { cwd: dir });
+  execFileSync('git', ['apply', `--include=${file}`, `--include=${css}`, patch], { cwd: dir });
   const source = fs.readFileSync(path.join(dir, file), 'utf8');
   const menus = new Map();
   const compatibility = new Map();
   const viewItems = new Map();
   class SubmenuItemAction {}
   class SubmenuEntryActionViewItem {}
+  class MenuItemAction {}
+  class MenuEntryActionViewItem {}
   const MenuId = class {
     constructor(id) { this.id = id; }
   };
   for (const name of ['LayoutControlMenu', 'MenubarViewMenu', 'MenubarPreferencesMenu', 'GlobalActivity']) MenuId[name] = new MenuId(name);
   vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace(/@(IContextKeyService|IActionViewItemService) /g, '')), {
-    Codicon: { sparkle: 'sparkle' },
+    Codicon: { sparkle: 'sparkle', organization: 'organization' },
     Disposable: class { _register() {} },
     ThemeIcon: { asClassNameArray: icon => ['codicon', `codicon-${icon}`] },
     localize: (_, title) => title,
     MenuId,
     SubmenuItemAction,
     SubmenuEntryActionViewItem,
+    MenuItemAction,
+    MenuEntryActionViewItem,
     MenuRegistry: {
       appendMenuItem(menu, item) {
         if (!menus.has(menu)) menus.set(menu, []);
@@ -75,9 +80,17 @@ try {
       } },
     ),
   });
-  const [titleEntry] = menus.get(MenuId.LayoutControlMenu);
+  const [titleEntry, friendsEntry] = menus.get(MenuId.LayoutControlMenu);
   const [viewEntry] = menus.get(MenuId.MenubarViewMenu);
-  assert.equal(menus.get(MenuId.LayoutControlMenu).length, 1);
+  assert.equal(menus.get(MenuId.LayoutControlMenu).length, 2);
+  assert.equal(friendsEntry.command.id, 'arara.ui.titleLauncher4.run');
+  assert.equal(friendsEntry.command.title, 'Friends');
+  assert.equal(friendsEntry.command.icon, 'organization');
+  assert.equal(friendsEntry.group, 'navigation');
+  assert.ok(friendsEntry.order > titleEntry.order && friendsEntry.order < 0, 'Friends sits right of the Arara submenu');
+  assert.ok(friendsEntry.when({ 'arara.ui.titleLauncher4': true }));
+  assert.ok(!friendsEntry.when({ 'arara.ui.titleLauncher4': true, auxiliary: true }));
+  assert.ok(!friendsEntry.when({ 'arara.ui.titleLauncher': 'Arara AI' }));
   assert.equal(viewEntry.submenu, titleEntry.submenu);
   assert.equal(titleEntry.title, 'Arara');
   assert.equal(titleEntry.group, 'navigation');
@@ -106,12 +119,24 @@ try {
   assert.deepEqual(actions({ 'arara.obsidian.available': true }), obsidian);
   assert.deepEqual(actions({}), []);
   assert.equal(visible(MenuId.LayoutControlMenu, {}).length, 0);
+  assert.deepEqual(actions({ 'arara.ui.titleLauncher4': true }), ['arara.ui.titleLauncher4.run']);
+  assert.deepEqual(actions({ ...configured, 'arara.ui.titleLauncher4': true }), [...panels, 'arara.ui.titleLauncher4.run', ...obsidian, 'arara.openSettings']);
   assert.equal(visible(MenuId.LayoutControlMenu, { ...configured, auxiliary: true }).length, 0);
   assert.equal(visible(MenuId.MenubarViewMenu, { ...configured, auxiliary: true }).length, 1);
   for (const menu of [MenuId.MenubarPreferencesMenu, MenuId.GlobalActivity]) {
     assert.equal(visible(menu, configured)[0].command.id, 'arara.openSettings');
   }
-  assert.equal(viewItems.size, 1);
+  assert.equal(viewItems.size, 2);
+  const friendsAction = new MenuItemAction();
+  const friendsInstantiation = { createInstance: (ViewItem, action) => { assert.equal(action, friendsAction); return ViewItem; } };
+  assert.ok(viewItems.get('arara.ui.titleLauncher4.run')(friendsAction, {}, friendsInstantiation).prototype instanceof MenuEntryActionViewItem);
+  assert.equal(viewItems.get('arara.ui.titleLauncher4.run')({}, {}, friendsInstantiation), undefined);
+  const launcherCss = fs.readFileSync(path.join(dir, 'src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css'), 'utf8');
+  assert.match(launcherCss, /arara-title-badge::after/);
+  assert.match(launcherCss, /--vscode-activityBarBadge-background/);
+  assert.doesNotMatch(launcherCss, /#[0-9a-f]{3,8}\b/i);
+  assert.ok(source.includes("friendsLauncher + '.badge'"));
+  assert.ok(source.includes("classList.toggle('arara-title-badge'"));
   const factory = viewItems.get(`submenuitem.${titleEntry.submenu.id}`);
   const submenuAction = new SubmenuItemAction();
   const instantiation = { createInstance: (ViewItem, action, options) => {

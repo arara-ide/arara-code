@@ -8,7 +8,7 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 
 --- /dev/null
 +++ b/src/vs/araraNls.ts
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,138 @@
 +/* Copyright (c) Arara Code contributors. Licensed under the MIT License. */
 +const catalogs: Record<string, Record<string, string>> = {
 +	"en": {
@@ -51,7 +51,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Add to chat": "Add to chat",
 +		"Read Terminal Buffer": "Read Terminal Buffer",
 +		"A newer Arara Code is installed and waits for a restart": "A newer Arara Code is installed and waits for a restart",
-+		"Workspace mode": "Workspace mode"
++		"Workspace mode": "Workspace mode",
++		"Friends": "Friends"
 +	},
 +	"pt": {
 +		"Opening {0}…": "Abrindo o {0}…",
@@ -93,7 +94,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Add to chat": "Adicionar ao chat",
 +		"Read Terminal Buffer": "Ler conteúdo do terminal",
 +		"A newer Arara Code is installed and waits for a restart": "Uma versão mais nova do Arara Code foi instalada e aguarda reinício",
-+		"Workspace mode": "Modo de trabalho"
++		"Workspace mode": "Modo de trabalho",
++		"Friends": "Amigos"
 +	},
 +	"es": {
 +		"Opening {0}…": "Abriendo {0}…",
@@ -135,7 +137,8 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Add to chat": "Añadir al chat",
 +		"Read Terminal Buffer": "Leer contenido del terminal",
 +		"A newer Arara Code is installed and waits for a restart": "Hay una versión más nueva de Arara Code instalada esperando un reinicio",
-+		"Workspace mode": "Modo de trabajo"
++		"Workspace mode": "Modo de trabajo",
++		"Friends": "Amigos"
 +	}
 +};
 +
