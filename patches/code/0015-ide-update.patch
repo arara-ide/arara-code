@@ -261,7 +261,7 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraUpdate.contributio
 +registerWorkbenchContribution2(AraraUpdateContribution.ID, AraraUpdateContribution, WorkbenchPhase.Eventually);
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/media/araraUpdate.css
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,27 @@
 +.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label {
 +	display: flex;
 +	align-items: center;
@@ -270,17 +270,12 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraUpdate.contributio
 +	padding: 0 8px;
 +	font-size: 12px;
 +	white-space: nowrap;
-+}
-+
-+.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label,
-+.monaco-workbench .part.titlebar .titlebar-right .action-toolbar-container .action-item .action-label.arara-title-launcher {
 +	border-radius: var(--vscode-cornerRadius-medium);
 +	color: var(--vscode-button-foreground);
 +	background-color: var(--vscode-button-background);
 +}
 +
-+.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label:hover,
-+.monaco-workbench .part.titlebar .titlebar-right .action-toolbar-container .action-item .action-label.arara-title-launcher:hover {
++.monaco-workbench .part.titlebar .action-item.arara-update-action > .action-label:hover {
 +	background-color: var(--vscode-button-hoverBackground);
 +}
 +
