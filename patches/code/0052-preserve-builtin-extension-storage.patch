@@ -1,0 +1,16 @@
+Arara Code: preserve extension storage when an obsolete overlay is removed and a built-in copy remains.
+Why a patch: the shared process runs uninstall cleanup before extension activation and exposes no extension hook for retaining data.
+Touches: the installed-extension inventory used by the Code-OSS removal scanner.
+
+--- a/src/vs/platform/extensionManagement/node/extensionManagementService.ts
++++ b/src/vs/platform/extensionManagement/node/extensionManagementService.ts
+@@ -972,7 +972,8 @@
+ 		this.logService.debug(`Deleting extensions marked as removed:`, Object.keys(removed));
+ 
+ 		const extensions = await this.scanAllUserExtensions();
+-		const installed: Set<string> = new Set<string>();
++		const builtinExtensions = await this.extensionsScannerService.scanSystemExtensions({});
++		const installed = new Set(builtinExtensions.map(extension => extension.identifier.id.toLowerCase()));
+ 		for (const e of extensions) {
+ 			if (!removed[ExtensionKey.create(e).toString()]) {
+ 				installed.add(e.identifier.id.toLowerCase());

@@ -1,0 +1,110 @@
+Arara Code: allow a cancellation token to dismiss an extension’s non-modal message.
+Why a patch: the stable and proposed window message APIs expose no handle or cancellation for native notifications.
+Touches: the existing message RPC and the notification handle in the workbench.
+
+--- a/src/vs/workbench/api/common/extHost.protocol.ts
++++ b/src/vs/workbench/api/common/extHost.protocol.ts
+@@ -620,7 +620,7 @@
+ }
+ 
+ export interface MainThreadMessageServiceShape extends IDisposable {
+-	$showMessage(severity: Severity, message: string, options: MainThreadMessageOptions, commands: { title: string; isCloseAffordance: boolean; handle: number }[]): Promise<number | undefined>;
++	$showMessage(severity: Severity, message: string, options: MainThreadMessageOptions, commands: { title: string; isCloseAffordance: boolean; handle: number }[], token?: CancellationToken): Promise<number | undefined>;
+ }
+ 
+ export interface MainThreadOutputServiceShape extends IDisposable {
+--- a/src/vs/workbench/api/common/extHostMessageService.ts
++++ b/src/vs/workbench/api/common/extHostMessageService.ts
+@@ -4,6 +4,7 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import Severity from '../../../base/common/severity.js';
++import { CancellationToken } from '../../../base/common/cancellation.js';
+ import type * as vscode from 'vscode';
+ import { MainContext, MainThreadMessageServiceShape, MainThreadMessageOptions, IMainContext } from './extHost.protocol.js';
+ import { IExtensionDescription } from '../../../platform/extensions/common/extensions.js';
+@@ -35,6 +36,7 @@
+ 			source: { identifier: extension.identifier, label: extension.displayName || extension.name }
+ 		};
+ 		let items: (string | vscode.MessageItem)[];
++		let token: CancellationToken | undefined;
+ 
+ 		if (typeof optionsOrFirstItem === 'string' || isMessageItem(optionsOrFirstItem)) {
+ 			items = [optionsOrFirstItem, ...rest];
+@@ -42,6 +44,10 @@
+ 			options.modal = optionsOrFirstItem?.modal;
+ 			options.useCustom = optionsOrFirstItem?.useCustom;
+ 			options.detail = optionsOrFirstItem?.detail;
++			const cancellationToken = (optionsOrFirstItem as (vscode.MessageOptions & { cancellationToken?: unknown }) | undefined)?.cancellationToken;
++			if (!options.modal && CancellationToken.isCancellationToken(cancellationToken)) {
++				token = cancellationToken;
++			}
+ 			items = rest;
+ 		}
+ 
+@@ -71,7 +77,10 @@
+ 			}
+ 		}
+ 
+-		return this._proxy.$showMessage(severity, message, options, commands).then(handle => {
++		if (token?.isCancellationRequested) {
++			return Promise.resolve(undefined);
++		}
++		return this._proxy.$showMessage(severity, message, options, commands, token).then(handle => {
+ 			if (typeof handle === 'number') {
+ 				return items[handle];
+ 			}
+--- a/src/vs/workbench/api/browser/mainThreadMessageService.ts
++++ b/src/vs/workbench/api/browser/mainThreadMessageService.ts
+@@ -5,6 +5,8 @@
+ 
+ import * as nls from '../../../nls.js';
+ import Severity from '../../../base/common/severity.js';
++import { CancellationToken } from '../../../base/common/cancellation.js';
++import { generateUuid } from '../../../base/common/uuid.js';
+ import { IAction, toAction } from '../../../base/common/actions.js';
+ import { MainThreadMessageServiceShape, MainContext, MainThreadMessageOptions } from '../common/extHost.protocol.js';
+ import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
+@@ -43,15 +45,15 @@
+ 		this.extensionsListener.dispose();
+ 	}
+ 
+-	$showMessage(severity: Severity, message: string, options: MainThreadMessageOptions, commands: { title: string; isCloseAffordance: boolean; handle: number }[]): Promise<number | undefined> {
++	$showMessage(severity: Severity, message: string, options: MainThreadMessageOptions, commands: { title: string; isCloseAffordance: boolean; handle: number }[], token?: CancellationToken): Promise<number | undefined> {
+ 		if (options.modal) {
+ 			return this._showModalMessage(severity, message, options.detail, commands, options.useCustom);
+ 		} else {
+-			return this._showMessage(severity, message, commands, options);
++			return this._showMessage(severity, message, commands, options, token);
+ 		}
+ 	}
+ 
+-	private _showMessage(severity: Severity, message: string, commands: { title: string; isCloseAffordance: boolean; handle: number }[], options: MainThreadMessageOptions): Promise<number | undefined> {
++	private _showMessage(severity: Severity, message: string, commands: { title: string; isCloseAffordance: boolean; handle: number }[], options: MainThreadMessageOptions, token?: CancellationToken): Promise<number | undefined> {
+ 
+ 		return new Promise<number | undefined>(resolve => {
+ 
+@@ -91,6 +93,7 @@
+ 			}
+ 
+ 			const messageHandle = this._notificationService.notify({
++				id: token ? generateUuid() : undefined,
+ 				severity,
+ 				message,
+ 				actions: { primary: primaryActions, secondary: secondaryActions },
+@@ -99,9 +102,15 @@
+ 				sticky: sourceIsUrgent
+ 			});
+ 
++			const cancellation = token?.onCancellationRequested(() => {
++				messageHandle.close();
++				resolve(undefined);
++			});
++
+ 			// if promise has not been resolved yet, now is the time to ensure a return value
+ 			// otherwise if already resolved it means the user clicked one of the buttons
+ 			Event.once(messageHandle.onDidClose)(() => {
++				cancellation?.dispose();
+ 				resolve(undefined);
+ 			});
+ 		});

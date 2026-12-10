@@ -73,6 +73,7 @@ jobs:
           node scripts/tests/update-installed.cjs
           node scripts/tests/arara-update.cjs
           node scripts/tests/terminal.cjs
+          node --test scripts/tests/macos-icon-theme.cjs
           node --test scripts/tests/publish-release.cjs scripts/tests/macos-release.cjs scripts/tests/package-msix.cjs
 
   version:
