@@ -50,13 +50,6 @@ async function verify(directory, fixture) {
   });
   try {
     const page = await app.firstWindow();
-    if (locale !== 'en' && await page.evaluate(() => globalThis._VSCODE_NLS_LANGUAGE === 'en')) {
-      console.log('Development host uses English. Rendering the workbench with the ' + locale + ' catalog fixture.');
-      await page.addInitScript(language => Object.defineProperty(globalThis, '_VSCODE_NLS_LANGUAGE', {
-        configurable: true, get: () => language, set() {},
-      }), locale);
-      await page.reload();
-    }
     page.setDefaultTimeout(8000);
     const titleBar = page.locator('.part.titlebar');
     const button = key => titleBar.getByRole('button', { name: catalog[key], exact: true });
@@ -65,6 +58,15 @@ async function verify(directory, fixture) {
     const friends = button('Friends');
     const update = titleBar.locator('.arara-update-action > .action-label');
     await launcher.waitFor({ timeout: 35000 });
+    const renderedLanguage = await page.evaluate(() => globalThis._VSCODE_NLS_LANGUAGE);
+    if (locale !== 'en' && renderedLanguage?.split('-')[0] !== locale.split('-')[0]) {
+      console.log(`Development host uses ${renderedLanguage}. Rendering the workbench with the ${locale} catalog fixture.`);
+      await page.addInitScript(language => Object.defineProperty(globalThis, '_VSCODE_NLS_LANGUAGE', {
+        configurable: true, get: () => language, set() {},
+      }), locale);
+      await page.reload();
+      await launcher.waitFor({ timeout: 35000 });
+    }
     await page.locator(`.monaco-workbench.${lightTheme ? 'vs' : 'vs-dark'}`).waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const metrics = await Promise.all([orchestra, launcher, friends].map(control => control.evaluate(element => {
