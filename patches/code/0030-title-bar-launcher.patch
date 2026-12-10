@@ -161,26 +161,37 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +registerWorkbenchContribution2(AraraTitleLauncherContribution.ID, AraraTitleLauncherContribution, WorkbenchPhase.BlockRestore);
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,48 @@
 +.monaco-workbench .part.titlebar .action-item.arara-title-button > .action-label {
 +	display: flex;
 +	align-items: center;
-+	gap: 0.35em;
++	gap: 0.2em;
 +	width: auto;
 +	padding-inline: 0.5em;
 +	white-space: nowrap;
 +}
 +
-+.monaco-workbench .part.titlebar .arara-title-button .action-label > span {
-+	font: var(--vscode-bodyFontSize-small) var(--monaco-font);
++.monaco-workbench .part.titlebar .arara-title-button > .action-label::before {
++	flex: none;
++	inline-size: 1em;
++	line-height: 1;
++	text-align: center;
++}
++
++.monaco-workbench .part.titlebar .arara-title-button > .action-label > span {
++	font: var(--vscode-fontSize-label1)/1 system-ui, sans-serif;
 +}
 +
 +.monaco-workbench .part.titlebar .arara-title-button .codicon-wand::before {
 +	color: var(--vscode-charts-purple);
 +}
 +
-+.monaco-workbench .part.titlebar .arara-title-button .codicon-arara-logo::before {
-+	color: var(--vscode-charts-green);
++.monaco-workbench .part.titlebar .arara-title-button > .codicon-arara-logo::before {
++	transform: translate(0.125em, 0.0625em) scale(1.125);
++}
++
++.monaco-workbench:is(.vs-dark, .hc-black) .part.titlebar .arara-title-button .codicon-arara-logo::before {
++	color: var(--vscode-button-foreground);
 +}
 +
 +.monaco-workbench .part.titlebar .action-item.arara-title-badge {
