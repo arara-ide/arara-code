@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const environments = {
   local: { api: 'http://localhost:7010', web: 'http://localhost:7210' },
-  production: { api: 'https://api.code.app.br', web: 'https://arara.code.app.br' },
+  production: { api: 'https://api.code.app.br', web: 'https://code.app.br' },
 };
 
 function applyEnvironment(environment, manifestPath) {
