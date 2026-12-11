@@ -12,6 +12,7 @@ on:
       - 'branding/**'
       - 'upstream/**'
       - 'extensions.lock.json'
+      - 'arara-desktop.lock.json'
       - 'CHANGELOG.md'
       - '.github/workflows/**'
       - 'README.md'
