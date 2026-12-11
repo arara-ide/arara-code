@@ -5,6 +5,9 @@ provide numeric badges, not the foreground or running shine of a native
 composite-bar icon/label. The extension owns completion/unread/running state
 and supplies a theme color id or `{ shine: true }` through
 _workbench.setViewContainerAttention(containerId, colorId | { shine: true } | undefined).
+Numeric badges also lack a color option, so
+_workbench.setViewContainerBadgeColor(containerId, colorId | undefined) swaps the
+badge background for a theme color while the extension's state calls for it.
 The core only stores/renders this presentation override. No provider names or
 product rules live here; selection and theme changes retain the native behavior.
 Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench/browser/parts/media/paneCompositePart.css
@@ -20,10 +23,11 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
  import { toDisposable, DisposableStore, MutableDisposable } from '../../../base/common/lifecycle.js';
  import { IContextMenuService } from '../../../platform/contextview/browser/contextView.js';
  import { IThemeService, IColorTheme } from '../../../platform/theme/common/themeService.js';
-@@ -31,6 +31,27 @@
+@@ -30,6 +30,41 @@
+ import { IPaneCompositePartService } from '../../services/panecomposite/browser/panecomposite.js';
  import { createConfigureKeybindingAction } from '../../../platform/actions/common/menuService.js';
  import { HoverStyle } from '../../../base/browser/ui/hover/hover.js';
- 
++
 +type ViewContainerAttention = string | { shine: true; delay: string };
 +const viewContainerAttention = new Map<string, ViewContainerAttention>();
 +const viewContainerAttentionChanged = new Emitter<string>();
@@ -44,11 +48,24 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
 +	}
 +	viewContainerAttentionChanged.fire(id);
 +});
-+
++const viewContainerBadgeColor = new Map<string, string>();
++CommandsRegistry.registerCommand('_workbench.setViewContainerBadgeColor', (_accessor, id: unknown, color: unknown) => {
++	if (typeof id !== 'string' || !id) {
++		return;
++	}
++	if (typeof color === 'string' && color) {
++		viewContainerBadgeColor.set(id, color);
++	} else if (color === undefined || color === null) {
++		viewContainerBadgeColor.delete(id);
++	} else {
++		return;
++	}
++	viewContainerAttentionChanged.fire(id);
++});
+ 
  export interface ICompositeBar {
  
- 	/**
-@@ -181,6 +202,9 @@
+@@ -181,6 +216,9 @@
  		this._register(action.onDidChangeCompositeBarActionItem(() => this.update()));
  		this._register(Event.filter(keybindingService.onDidUpdateKeybindings, () => this.keybindingLabel !== this.computeKeybindingLabel())(() => this.updateTitle()));
  		this._register(action.onDidChangeActivity(() => this.updateActivity()));
@@ -58,7 +75,7 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
  	}
  
  	protected get compositeBarActionItem(): ICompositeBarActionItem {
-@@ -192,21 +216,36 @@
+@@ -192,9 +230,23 @@
  		const colors = this.options.colors(theme);
  
  		if (this.label) {
@@ -74,9 +91,9 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
 +			this.label.style.setProperty('--arara-shine-delay', shine ? attention.delay : '');
  			if (this.options.icon) {
 -				const foreground = this._action.checked ? colors.activeForegroundColor : colors.inactiveForegroundColor;
+-				if (this.compositeBarActionItem.iconUrl) {
 +				const foreground = attentionColor ? theme.getColor(attentionColor) ?? colors.inactiveForegroundColor
 +					: this._action.checked ? colors.activeForegroundColor : colors.inactiveForegroundColor;
--				if (this.compositeBarActionItem.iconUrl) {
 +				if (shine) {
 +					this.label.style.backgroundColor = '';
 +					this.label.style.color = '';
@@ -84,9 +101,7 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
  					// Apply background color to activity bar item provided with iconUrls
  					this.label.style.backgroundColor = foreground ? foreground.toString() : '';
  					this.label.style.color = '';
- 				} else {
- 					// Apply foreground color to activity bar items provided with codicons
- 					this.label.style.color = foreground ? foreground.toString() : '';
+@@ -204,9 +256,10 @@
  					this.label.style.backgroundColor = '';
  				}
  			} else {
@@ -99,9 +114,20 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
  				this.label.style.borderBottomColor = borderBottomColor ? borderBottomColor.toString() : '';
  			}
  
+@@ -217,7 +270,8 @@
+ 		if (this.badgeContent) {
+ 			const badgeStyles = this.getActivities()[0]?.badge.getColors(theme);
+ 			const badgeFg = badgeStyles?.badgeForeground ?? colors.badgeForeground ?? theme.getColor(badgeForeground);
+-			const badgeBg = badgeStyles?.badgeBackground ?? colors.badgeBackground ?? theme.getColor(badgeBackground);
++			const badgeColorId = viewContainerBadgeColor.get(this.compositeBarActionItem.id);
++			const badgeBg = (badgeColorId ? theme.getColor(badgeColorId) : undefined) ?? badgeStyles?.badgeBackground ?? colors.badgeBackground ?? theme.getColor(badgeBackground);
+ 			const contrastBorderColor = badgeStyles?.badgeBorder ?? theme.getColor(contrastBorder);
+ 
+ 			this.badgeContent.style.color = badgeFg ? badgeFg.toString() : '';
 --- a/src/vs/workbench/browser/parts/media/paneCompositePart.css
 +++ b/src/vs/workbench/browser/parts/media/paneCompositePart.css
-@@ -497,3 +497,26 @@
+@@ -496,4 +496,27 @@
+ }
  .monaco-workbench .pane-composite-part .part.panel .empty-pane-message-area .empty-pane-message {
      margin: calc(var(--vscode-workbench-bottompane-font-size) * 0.923077)
 -}
@@ -130,4 +156,3 @@ Touches: src/vs/workbench/browser/parts/compositeBarActions.ts, src/vs/workbench
 +.monaco-workbench .action-label.view-container-attention-shine.view-container-attention-shine-mask {
 +	background-color: transparent !important;
 +}
-
