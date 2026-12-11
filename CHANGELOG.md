@@ -53,6 +53,7 @@ Tudo que muda para quem usa o Arara Code. Formato: [Keep a Changelog](https://ke
 - Chat: Arara Smooth e Arara Dark 2027 atualizam os fundos das notas e das mensagens do usuário.
 
 ### Correções
+- Arara Desktop: o Arara Code avisa quando a cópia integrada precisa de atualização ou reparo.
 - Git: a busca automática continua ligada e roda sem abrir janelas de login. Use Buscar para autenticar quando precisar.
 - Instalação no Linux: o pacote DEB declara as bibliotecas necessárias para executar o editor.
 - Atualização local das extensões: o instalador reconhece a pasta `Contents` do aplicativo macOS em volumes que diferenciam maiúsculas de minúsculas.
