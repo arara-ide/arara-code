@@ -130,6 +130,9 @@ try {
   assert.ok(viewItems.get('arara.ui.titleLauncher4.run')(friendsAction, {}, friendsInstantiation).prototype instanceof MenuEntryActionViewItem);
   assert.equal(viewItems.get('arara.ui.titleLauncher4.run')({}, {}, friendsInstantiation), undefined);
   const launcherCss = fs.readFileSync(path.join(dir, 'src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css'), 'utf8');
+  assert.match(launcherCss, /\.arara-title-button > \.action-label \{[^}]*align-items: center;[^}]*gap: 0\.2em;/);
+  assert.match(launcherCss, /\.arara-title-button > \.action-label::before \{[^}]*flex: none;[^}]*inline-size: 1em;/);
+  assert.match(launcherCss, /:is\(\.vs-dark, \.hc-black\)[^{]*\.codicon-arara-logo::before \{\s*color: var\(--vscode-button-foreground\);/);
   assert.match(launcherCss, /arara-title-badge::after/);
   assert.match(launcherCss, /--vscode-activityBarBadge-background/);
   assert.doesNotMatch(launcherCss, /#[0-9a-f]{3,8}\b/i);
