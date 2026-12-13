@@ -47,7 +47,7 @@ try {
   };
   for (const name of ['LayoutControlMenu', 'MenubarViewMenu', 'MenubarPreferencesMenu', 'GlobalActivity']) MenuId[name] = new MenuId(name);
   vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*;\n/gm, '').replace(/@(IContextKeyService|IActionViewItemService) /g, '')), {
-    Codicon: { wand: 'wand', organization: 'organization' },
+    Codicon: { wand: 'wand', organization: 'organization', commentDiscussionSparkle: 'comment-discussion-sparkle' },
     Disposable: class { _register() {} },
     ThemeIcon: { fromId: id => id },
     localize: (_, title) => title,
@@ -89,7 +89,7 @@ try {
   assert.ok(!friendsEntry.when({ 'arara.ui.titleLauncher': 'Arara AI' }));
   assert.equal(viewEntry.title, 'Arara');
   assert.deepEqual([orchestraEntry.command.title, titleEntry.command.title], ['Orchestra', 'Arara Chat']);
-  assert.deepEqual([orchestraEntry.command.icon, titleEntry.command.icon], ['wand', 'arara-logo']);
+  assert.deepEqual([orchestraEntry.command.icon, titleEntry.command.icon], ['wand', 'comment-discussion-sparkle']);
   assert.ok(orchestraEntry.order < titleEntry.order);
   assert.equal(titleEntry.command.id, 'arara.ui.titleLauncher.run');
   assert.equal(orchestraEntry.command.id, 'arara.ui.titleLauncher3.run');
@@ -132,7 +132,9 @@ try {
   const launcherCss = fs.readFileSync(path.join(dir, 'src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css'), 'utf8');
   assert.match(launcherCss, /\.arara-title-button > \.action-label \{[^}]*align-items: center;[^}]*gap: 0\.2em;/);
   assert.match(launcherCss, /\.arara-title-button > \.action-label::before \{[^}]*flex: none;[^}]*inline-size: 1em;/);
-  assert.match(launcherCss, /:is\(\.vs-dark, \.hc-black\)[^{]*\.codicon-arara-logo::before \{\s*color: var\(--vscode-button-foreground\);/);
+  assert.doesNotMatch(launcherCss, /arara-logo/, 'Chat uses an outline codicon instead of the Arara logo');
+  assert.match(launcherCss, /\.codicon-wand::before \{\s*color: var\(--vscode-terminal-ansiMagenta\);/);
+  assert.match(launcherCss, /\.codicon-organization::before \{\s*color: var\(--vscode-terminal-ansiGreen\);/);
   assert.match(launcherCss, /arara-title-badge::after/);
   assert.match(launcherCss, /--vscode-activityBarBadge-background/);
   assert.doesNotMatch(launcherCss, /#[0-9a-f]{3,8}\b/i);

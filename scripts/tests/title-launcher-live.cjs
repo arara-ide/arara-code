@@ -11,8 +11,6 @@ const catalog = require(`../../locales/${locale.split('-')[0]}.json`);
 
 const root = path.resolve(__dirname, '../..');
 const source = process.env.ARARA_CODE_SOURCE || path.join(root, '.work/vscodium/vscode');
-const ai = path.resolve(root, '../arara-ai');
-const logo = require(path.join(ai, 'package.json')).contributes.icons['arara-logo'];
 const product = require(path.join(source, 'product.json'));
 const executable = process.platform === 'darwin' ? path.join(product.nameLong + '.app', 'Contents/MacOS', product.nameShort)
   : process.platform === 'win32' ? product.nameShort + '.exe' : product.applicationName;
@@ -98,8 +96,19 @@ async function verify(directory, fixture) {
       assert.deepEqual([button.iconWidth, button.iconHeight], [button.iconSize, button.iconSize], 'Each icon has a square slot');
       assert.ok(Math.abs(button.gap - button.iconSize * 0.2) < 0.05, 'Each label sits close to its icon');
     }
-    assert.equal(chat.iconContent, `"${String.fromCodePoint(parseInt(logo.default.fontCharacter.slice(1), 16))}"`, 'Chat draws the Arara logo');
-    assert.equal(chat.iconColor, lightTheme ? chat.textColor : 'rgb(255, 255, 255)', 'The logo is white on dark chrome and follows the label on light chrome');
+    assert.equal(chat.iconContent, `"${String.fromCodePoint(0xec54)}"`, 'Chat draws the comment-discussion-sparkle codicon');
+    assert.equal(chat.iconColor, chat.textColor, 'The chat icon follows the label color');
+    const paletteColor = name => page.evaluate(name => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(--vscode-terminal-${name})`;
+      document.querySelector('.monaco-workbench').appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, name);
+    assert.equal(metrics[0].iconColor, await paletteColor('ansiMagenta'), 'Orchestra uses the palette purple');
+    assert.equal(metrics[2].iconColor, await paletteColor('ansiGreen'), 'Friends uses the palette green');
+    assert.notEqual(metrics[2].iconColor, metrics[2].textColor, 'Friends icon is tinted');
     const background = control => control.evaluate(element => getComputedStyle(element).backgroundColor);
     const primary = await background(update);
     assert.notEqual(primary, 'rgba(0, 0, 0, 0)');
@@ -153,12 +162,9 @@ async function main() {
     const fixture = path.join(directory, 'fixture');
     await Promise.all(['fixture', 'builtins'].map(name => fs.mkdir(path.join(directory, name))));
     await fs.cp(path.join(source, 'extensions/theme-defaults'), path.join(directory, 'builtins/theme-defaults'), { recursive: true });
-    await fs.mkdir(path.dirname(path.join(fixture, logo.default.fontPath)), { recursive: true });
-    await fs.copyFile(path.join(ai, logo.default.fontPath), path.join(fixture, logo.default.fontPath));
     await fs.writeFile(path.join(fixture, 'package.json'), JSON.stringify({
       name: 'title-launcher-fixture', publisher: 'arara', version: '0.0.1', engines: { vscode: '^1.100.0' },
       main: './extension.cjs', activationEvents: ['onStartupFinished'],
-      contributes: { icons: { 'arara-logo': logo } },
     }));
     await fs.writeFile(path.join(fixture, 'extension.cjs'), `const fs = require('node:fs/promises');
 const path = require('node:path');

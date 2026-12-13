@@ -9,11 +9,10 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.contribution.ts
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,148 @@
 +import { addDisposableListener } from '../../../../base/browser/dom.js';
 +import { Codicon } from '../../../../base/common/codicons.js';
 +import { Disposable } from '../../../../base/common/lifecycle.js';
-+import { ThemeIcon } from '../../../../base/common/themables.js';
 +import { localize } from '../../../../nls.js';
 +import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
 +import { MenuEntryActionViewItem } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
@@ -34,7 +33,7 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +
 +const titleButtons = [
 +	{ key: orchestraLauncher, title: localize('arara.orchestra', "Orchestra"), icon: Codicon.wand, order: -0.6 },
-+	{ key: aiLauncher, title: localize('arara.chat', "Arara Chat"), icon: ThemeIcon.fromId('arara-logo'), order: -0.5 },
++	{ key: aiLauncher, title: localize('arara.chat', "Arara Chat"), icon: Codicon.commentDiscussionSparkle, order: -0.5 },
 +	{ key: friendsLauncher, title: friendsTitle, icon: Codicon.organization, order: -0.4 },
 +];
 +
@@ -161,7 +160,7 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +registerWorkbenchContribution2(AraraTitleLauncherContribution.ID, AraraTitleLauncherContribution, WorkbenchPhase.BlockRestore);
 --- /dev/null
 +++ b/src/vs/workbench/contrib/arara/electron-browser/media/araraTitleLauncher.css
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,44 @@
 +.monaco-workbench .part.titlebar .action-item.arara-title-button > .action-label {
 +	display: flex;
 +	align-items: center;
@@ -183,15 +182,11 @@ Touches: src/vs/workbench/contrib/arara/electron-browser/araraTitleLauncher.cont
 +}
 +
 +.monaco-workbench .part.titlebar .arara-title-button .codicon-wand::before {
-+	color: var(--vscode-charts-purple);
++	color: var(--vscode-terminal-ansiMagenta);
 +}
 +
-+.monaco-workbench .part.titlebar .arara-title-button > .codicon-arara-logo::before {
-+	transform: translate(0.125em, 0.0625em) scale(1.125);
-+}
-+
-+.monaco-workbench:is(.vs-dark, .hc-black) .part.titlebar .arara-title-button .codicon-arara-logo::before {
-+	color: var(--vscode-button-foreground);
++.monaco-workbench .part.titlebar .arara-title-button .codicon-organization::before {
++	color: var(--vscode-terminal-ansiGreen);
 +}
 +
 +.monaco-workbench .part.titlebar .action-item.arara-title-badge {
