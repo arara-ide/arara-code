@@ -12,9 +12,18 @@ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arara-terminal-renderer
 const historyFile = 'src/vs/workbench/contrib/terminalContrib/history/common/history.ts';
 const allFile = 'src/vs/workbench/contrib/terminal/terminal.all.ts';
 const rendererFile = 'src/vs/workbench/contrib/terminal/browser/terminalRenderer.ts';
+const transformTypeScript = source => {
+  try {
+    return stripTypeScriptTypes(source, { mode: 'transform' });
+  } catch (error) {
+    if (error?.code !== 'ERR_INVALID_ARG_VALUE') throw error;
+    const ts = require(require.resolve('typescript', { paths: [path.join(root, '.work/vscodium/vscode'), path.resolve(root, '../arara-ai')] }));
+    return ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: false } }).outputText;
+  }
+};
 const transpile = source => {
   const exported = [];
-  const transformed = stripTypeScriptTypes(source, { mode: 'transform' })
+  const transformed = transformTypeScript(source)
     .replace(/^\s*@[A-Za-z_$][\w$]*\r?\n/gm, '')
     .replace(/^import\s+\{([^}]+)\}\s+from\s+(['"][^'"]+['"]);?/gm, (_, names, from) => `const {${names.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2')}} = require(${from});`)
     .replace(/\bimport\(/g, '(id => Promise.resolve(require(id)))(')
