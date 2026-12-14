@@ -8,7 +8,7 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 
 --- /dev/null
 +++ b/src/vs/araraNls.ts
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,159 @@
 +/* Copyright (c) Arara Code contributors. Licensed under the MIT License. */
 +const catalogs: Record<string, Record<string, string>> = {
 +	"en": {
@@ -54,7 +54,12 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Workspace mode": "Workspace mode",
 +		"Friends": "Friends",
 +		"Orchestra": "Orchestra",
-+		"Arara Chat": "Arara Chat"
++		"Arara Chat": "Arara Chat",
++		"Sort Repositories": "Sort Repositories",
++		"Most Changes First": "Most Changes First",
++		"Sort by Branch": "Sort by Branch",
++		"Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.": "Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.",
++		"Sort repositories by current branch name.": "Sort repositories by current branch name."
 +	},
 +	"pt": {
 +		"Opening {0}…": "Abrindo o {0}…",
@@ -99,7 +104,12 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Workspace mode": "Modo de trabalho",
 +		"Friends": "Amigos",
 +		"Orchestra": "Orquestra",
-+		"Arara Chat": "Arara Chat"
++		"Arara Chat": "Arara Chat",
++		"Sort Repositories": "Classificar Repositórios",
++		"Most Changes First": "Mais alterações primeiro",
++		"Sort by Branch": "Classificar por Branch",
++		"Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.": "Mostrar primeiro os repositórios com alterações não preparadas, depois os que têm apenas alterações preparadas e, por último, os sem alterações. Ordenar cada grupo pela quantidade de alterações.",
++		"Sort repositories by current branch name.": "Classificar os repositórios pelo nome da branch atual."
 +	},
 +	"es": {
 +		"Opening {0}…": "Abriendo {0}…",
@@ -144,7 +154,12 @@ Touches: src/vs/nls.ts and src/vs/araraNls.ts (generated).
 +		"Workspace mode": "Modo de trabajo",
 +		"Friends": "Amigos",
 +		"Orchestra": "Orquesta",
-+		"Arara Chat": "Arara Chat"
++		"Arara Chat": "Arara Chat",
++		"Sort Repositories": "Ordenar repositorios",
++		"Most Changes First": "Más cambios primero",
++		"Sort by Branch": "Ordenar por rama",
++		"Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.": "Mostrar primero los repositorios con cambios sin preparar, después los que solo tienen cambios preparados y al final los que no tienen cambios. Ordenar cada grupo por cantidad de cambios.",
++		"Sort repositories by current branch name.": "Ordenar los repositorios por el nombre de la rama actual."
 +	}
 +};
 +

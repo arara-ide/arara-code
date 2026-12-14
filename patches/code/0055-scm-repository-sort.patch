@@ -1,0 +1,316 @@
+Arara Code: expose native repository sorting in the SCM Repositories toolbar.
+Keep the existing sort actions and workspace state, with live change and branch ordering.
+
+Why a patch: neither the stable nor proposed SCM API lets extensions supply a
+comparator for the built-in repository tree or change its sort context key.
+Touches: src/vs/workbench/contrib/scm/common/scm.ts
+         src/vs/workbench/contrib/scm/browser/scm.contribution.ts
+         src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts
+         src/vs/workbench/contrib/scm/browser/scmViewPane.ts
+         src/vs/workbench/contrib/scm/browser/scmViewService.ts
+
+diff --git a/src/vs/workbench/contrib/scm/browser/scm.contribution.ts b/src/vs/workbench/contrib/scm/browser/scm.contribution.ts
+index 3e519d9..756ceba 100644
+--- a/src/vs/workbench/contrib/scm/browser/scm.contribution.ts
++++ b/src/vs/workbench/contrib/scm/browser/scm.contribution.ts
+@@ -329,8 +329,10 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
+ 		},
+ 		'scm.repositories.sortOrder': {
+ 			type: 'string',
+-			enum: ['discovery time', 'name', 'path'],
++			enum: ['changes', 'branch', 'discovery time', 'name', 'path'],
+ 			enumDescriptions: [
++				localize('scm.repositoriesSortOrder.changes', "Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count."),
++				localize('scm.repositoriesSortOrder.branch', "Sort repositories by current branch name."),
+ 				localize('scm.repositoriesSortOrder.discoveryTime', "Repositories in the Source Control Repositories view are sorted by discovery time. Repositories in the Source Control view are sorted in the order that they were selected."),
+ 				localize('scm.repositoriesSortOrder.name', "Repositories in the Source Control Repositories and Source Control views are sorted by repository name."),
+ 				localize('scm.repositoriesSortOrder.path', "Repositories in the Source Control Repositories and Source Control views are sorted by repository path.")
+diff --git a/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts b/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts
+index fe78847..a2ffb2d 100644
+--- a/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts
++++ b/src/vs/workbench/contrib/scm/browser/scmRepositoriesViewPane.ts
+@@ -512,6 +512,12 @@ export class SCMRepositoriesViewPane extends ViewPane {
+ 					}
+ 				}));
+ 
++				this.scmViewService.onDidChangeRepositories(event => {
++					if (event.orderChanged) {
++						this.updateChildren();
++					}
++				}, this, this.visibilityDisposables);
++
+ 				// Update tree selection
+ 				const onDidChangeVisibleRepositoriesSignal = observableSignalFromEvent(
+ 					this, this.scmViewService.onDidChangeVisibleRepositories);
+diff --git a/src/vs/workbench/contrib/scm/browser/scmViewPane.ts b/src/vs/workbench/contrib/scm/browser/scmViewPane.ts
+index e01a763..b5513db 100644
+--- a/src/vs/workbench/contrib/scm/browser/scmViewPane.ts
++++ b/src/vs/workbench/contrib/scm/browser/scmViewPane.ts
+@@ -924,6 +924,7 @@ const enum ViewSortKey {
+ const Menus = {
+ 	ViewSort: new MenuId('SCMViewSort'),
+ 	Repositories: new MenuId('SCMRepositories'),
++	RepositorySort: new MenuId('SCMRepositorySort'),
+ 	ChangesSettings: new MenuId('SCMChangesSettings'),
+ };
+ 
+@@ -1146,8 +1147,16 @@ registerAction2(SetTreeViewModeAction);
+ registerAction2(SetListViewModeNavigationAction);
+ registerAction2(SetTreeViewModeNavigationAction);
+ 
++MenuRegistry.appendMenuItem(MenuId.SCMSourceControlTitle, {
++	title: localize('repositorySort', "Sort Repositories"),
++	icon: Codicon.sortPrecedence,
++	submenu: Menus.RepositorySort,
++	group: 'navigation',
++	order: 1
++});
++
+ abstract class RepositorySortAction extends Action2 {
+-	constructor(private sortKey: ISCMRepositorySortKey, title: string) {
++	constructor(private sortKey: ISCMRepositorySortKey, title: string, order: number) {
+ 		super({
+ 			id: `workbench.scm.action.repositories.setSortKey.${sortKey}`,
+ 			title,
+@@ -1156,11 +1165,13 @@ abstract class RepositorySortAction extends Action2 {
+ 			menu: [
+ 				{
+ 					id: Menus.Repositories,
+-					group: '1_sort'
++					group: '1_sort',
++					order
+ 				},
+ 				{
+-					id: MenuId.SCMSourceControlTitle,
++					id: Menus.RepositorySort,
+ 					group: '1_sort',
++					order
+ 				},
+ 			]
+ 		});
+@@ -1172,24 +1183,38 @@ abstract class RepositorySortAction extends Action2 {
+ }
+ 
+ 
++class RepositorySortByChangesAction extends RepositorySortAction {
++	constructor() {
++		super(ISCMRepositorySortKey.Changes, localize('repositorySortByChanges', "Most Changes First"), 1);
++	}
++}
++
++class RepositorySortByBranchAction extends RepositorySortAction {
++	constructor() {
++		super(ISCMRepositorySortKey.Branch, localize('repositorySortByBranch', "Sort by Branch"), 3);
++	}
++}
++
+ class RepositorySortByDiscoveryTimeAction extends RepositorySortAction {
+ 	constructor() {
+-		super(ISCMRepositorySortKey.DiscoveryTime, localize('repositorySortByDiscoveryTime', "Sort by Discovery Time"));
++		super(ISCMRepositorySortKey.DiscoveryTime, localize('repositorySortByDiscoveryTime', "Sort by Discovery Time"), 5);
+ 	}
+ }
+ 
+ class RepositorySortByNameAction extends RepositorySortAction {
+ 	constructor() {
+-		super(ISCMRepositorySortKey.Name, localize('repositorySortByName', "Sort by Name"));
++		super(ISCMRepositorySortKey.Name, localize('repositorySortByName', "Sort by Name"), 2);
+ 	}
+ }
+ 
+ class RepositorySortByPathAction extends RepositorySortAction {
+ 	constructor() {
+-		super(ISCMRepositorySortKey.Path, localize('repositorySortByPath', "Sort by Path"));
++		super(ISCMRepositorySortKey.Path, localize('repositorySortByPath', "Sort by Path"), 4);
+ 	}
+ }
+ 
++registerAction2(RepositorySortByChangesAction);
++registerAction2(RepositorySortByBranchAction);
+ registerAction2(RepositorySortByDiscoveryTimeAction);
+ registerAction2(RepositorySortByNameAction);
+ registerAction2(RepositorySortByPathAction);
+diff --git a/src/vs/workbench/contrib/scm/browser/scmViewService.ts b/src/vs/workbench/contrib/scm/browser/scmViewService.ts
+index d7b3583..9beed37 100644
+--- a/src/vs/workbench/contrib/scm/browser/scmViewService.ts
++++ b/src/vs/workbench/contrib/scm/browser/scmViewService.ts
+@@ -3,7 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import { DisposableStore } from '../../../../base/common/lifecycle.js';
++import { DisposableMap, DisposableStore } from '../../../../base/common/lifecycle.js';
+ import { Emitter, Event } from '../../../../base/common/event.js';
+ import { ISCMViewService, ISCMRepository, ISCMService, ISCMViewVisibleRepositoryChangeEvent, ISCMMenus, ISCMProvider, ISCMRepositorySortKey, ISCMRepositorySelectionMode } from '../common/scm.js';
+ import { Iterable } from '../../../../base/common/iterator.js';
+@@ -18,7 +18,7 @@ import { binarySearch } from '../../../../base/common/arrays.js';
+ import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+ import { IContextKey, IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
+ import { IExtensionService } from '../../../services/extensions/common/extensions.js';
+-import { autorun, derived, derivedObservableWithCache, derivedOpts, IObservable, ISettableObservable, latestChangedValue, observableFromEventOpts, observableValue, runOnChange } from '../../../../base/common/observable.js';
++import { autorun, derived, derivedObservableWithCache, derivedOpts, IObservable, ISettableObservable, latestChangedValue, observableFromEventOpts, observableSignalFromEvent, observableValue, runOnChange } from '../../../../base/common/observable.js';
+ import { IEditorService } from '../../../services/editor/common/editorService.js';
+ import { EditorResourceAccessor } from '../../../common/editor.js';
+ import { EditorInput } from '../../../common/editor/editorInput.js';
+@@ -26,7 +26,7 @@ import { IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../.
+ import { ThemeIcon } from '../../../../base/common/themables.js';
+ import { localize } from '../../../../nls.js';
+ import { observableConfigValue } from '../../../../platform/observable/common/platformObservableUtils.js';
+-import { getSCMRepositoryIcon } from './util.js';
++import { getRepositoryResourceCount, getSCMRepositoryIcon } from './util.js';
+ 
+ function getProviderStorageKey(provider: ISCMProvider): string {
+ 	return `${provider.providerId}:${provider.label}${provider.rootUri ? `:${provider.rootUri.toString()}` : ''}`;
+@@ -93,9 +93,16 @@ export class RepositoryPicker {
+ 	}
+ }
+ 
++interface RepositoryChanges {
++	readonly hasUnstaged: boolean;
++	readonly count: number;
++}
++
+ interface ISCMRepositoryView {
+ 	readonly repository: ISCMRepository;
+ 	readonly discoveryTime: number;
++	readonly changes: IObservable<RepositoryChanges>;
++	readonly branch: IObservable<string | undefined>;
+ 	focused: boolean;
+ 	selectionIndex: number;
+ }
+@@ -121,6 +128,7 @@ export class SCMViewService implements ISCMViewService {
+ 	private readonly disposables = new DisposableStore();
+ 
+ 	private _repositories: ISCMRepositoryView[] = [];
++	private readonly sortListeners = this.disposables.add(new DisposableMap<ISCMRepository>());
+ 
+ 	get repositories(): ISCMRepository[] {
+ 		return this._repositories
+@@ -352,7 +360,21 @@ export class SCMViewService implements ISCMViewService {
+ 			this.eventuallyFinishLoading();
+ 		}
+ 
++		const { provider } = repository;
++		const resourcesChanged = observableSignalFromEvent(this, provider.onDidChangeResources);
++		const changes = derivedOpts<RepositoryChanges>({
++			owner: this,
++			equalsFn: (a, b) => a.hasUnstaged === b.hasUnstaged && a.count === b.count
++		}, reader => {
++			resourcesChanged.read(reader);
++			const git = provider.providerId === 'git';
++			const count = (git ? undefined : provider.count.read(reader)) ?? getRepositoryResourceCount(provider);
++			const staged = git ? provider.groups.find(group => group.id === 'index')?.resources.length ?? 0 : 0;
++			return { hasUnstaged: count > staged, count };
++		});
+ 		const repositoryView = {
++			changes,
++			branch: derived(reader => provider.historyProvider.read(reader)?.historyItemRef.read(reader)?.name),
+ 			repository, discoveryTime: Date.now(), focused: false, selectionIndex: -1
+ 		} satisfies ISCMRepositoryView;
+ 
+@@ -437,6 +459,7 @@ export class SCMViewService implements ISCMViewService {
+ 
+ 		let added: Iterable<ISCMRepository> = Iterable.empty();
+ 		const removed = this._repositories.splice(repositoriesIndex, 1);
++		this.sortListeners.deleteAndDispose(repository);
+ 
+ 		if (this._repositories.length > 0 && this.visibleRepositories.length === 0) {
+ 			this._repositories[0].selectionIndex = 0;
+@@ -493,9 +516,28 @@ export class SCMViewService implements ISCMViewService {
+ 	toggleSortKey(sortKey: ISCMRepositorySortKey): void {
+ 		this._repositoriesSortKey = sortKey;
+ 		this._sortKeyContextKey.set(this._repositoriesSortKey);
++		this.sortListeners.clearAndDisposeAll();
++		for (const view of this._repositories) {
++			this.watchSortKey(view);
++		}
++		this.sortRepositories();
++	}
++
++	private watchSortKey(view: ISCMRepositoryView): void {
++		const key = this._repositoriesSortKey;
++		if (key === ISCMRepositorySortKey.Changes || key === ISCMRepositorySortKey.Branch) {
++			this.sortListeners.set(view.repository, runOnChange<RepositoryChanges | string | undefined, unknown>(view[key], () => this.sortRepositories(true)));
++		}
++	}
++
++	private sortRepositories(onlyIfChanged = false): void {
++		const previous = onlyIfChanged ? this._repositories.slice() : undefined;
+ 		this._repositories.sort(this.compareRepositories.bind(this));
++		if (previous?.every((view, index) => view === this._repositories[index])) {
++			return;
++		}
+ 
+-		this._onDidChangeRepositories.fire({ added: Iterable.empty(), removed: Iterable.empty() });
++		this._onDidChangeRepositories.fire({ added: Iterable.empty(), removed: Iterable.empty(), orderChanged: true });
+ 	}
+ 
+ 	toggleSelectionMode(selectionMode: 'multiple' | 'single'): void {
+@@ -519,6 +561,24 @@ export class SCMViewService implements ISCMViewService {
+ 	}
+ 
+ 	private compareRepositories(op1: ISCMRepositoryView, op2: ISCMRepositoryView): number {
++		if (this._repositoriesSortKey === ISCMRepositorySortKey.Changes) {
++			const a = op1.changes.get();
++			const b = op2.changes.get();
++			const delta = Number(b.hasUnstaged) - Number(a.hasUnstaged) || b.count - a.count;
++			if (delta !== 0) {
++				return delta;
++			}
++		}
++
++		if (this._repositoriesSortKey === ISCMRepositorySortKey.Branch) {
++			const a = op1.branch.get();
++			const b = op2.branch.get();
++			const delta = a && b ? compareFileNames(a, b) : Number(!!b) - Number(!!a);
++			if (delta !== 0) {
++				return delta;
++			}
++		}
++
+ 		// Sort by discovery time
+ 		if (this._repositoriesSortKey === ISCMRepositorySortKey.DiscoveryTime) {
+ 			return op1.discoveryTime - op2.discoveryTime;
+@@ -547,8 +607,12 @@ export class SCMViewService implements ISCMViewService {
+ 	}
+ 
+ 	private getViewSortOrder(): ISCMRepositorySortKey {
+-		const sortOder = this.configurationService.getValue<'discovery time' | 'name' | 'path'>('scm.repositories.sortOrder');
++		const sortOder = this.configurationService.getValue<'changes' | 'branch' | 'discovery time' | 'name' | 'path'>('scm.repositories.sortOrder');
+ 		switch (sortOder) {
++			case 'changes':
++				return ISCMRepositorySortKey.Changes;
++			case 'branch':
++				return ISCMRepositorySortKey.Branch;
+ 			case 'discovery time':
+ 				return ISCMRepositorySortKey.DiscoveryTime;
+ 			case 'name':
+@@ -561,6 +625,7 @@ export class SCMViewService implements ISCMViewService {
+ 	}
+ 
+ 	private insertRepositoryView(repositories: ISCMRepositoryView[], repositoryView: ISCMRepositoryView): void {
++		this.watchSortKey(repositoryView);
+ 		const index = binarySearch(repositories, repositoryView, this.compareRepositories.bind(this));
+ 		repositories.splice(index < 0 ? ~index : index, 0, repositoryView);
+ 	}
+diff --git a/src/vs/workbench/contrib/scm/common/scm.ts b/src/vs/workbench/contrib/scm/common/scm.ts
+index 1bf661e..8c907fc 100644
+--- a/src/vs/workbench/contrib/scm/common/scm.ts
++++ b/src/vs/workbench/contrib/scm/common/scm.ts
+@@ -213,6 +213,8 @@ export interface ISCMMenus {
+ }
+ 
+ export const enum ISCMRepositorySortKey {
++	Changes = 'changes',
++	Branch = 'branch',
+ 	DiscoveryTime = 'discoveryTime',
+ 	Name = 'name',
+ 	Path = 'path'
+@@ -226,6 +228,7 @@ export const enum ISCMRepositorySelectionMode {
+ export const ISCMViewService = createDecorator<ISCMViewService>('scmView');
+ 
+ export interface ISCMViewVisibleRepositoryChangeEvent {
++	readonly orderChanged?: boolean;
+ 	readonly added: Iterable<ISCMRepository>;
+ 	readonly removed: Iterable<ISCMRepository>;
+ }

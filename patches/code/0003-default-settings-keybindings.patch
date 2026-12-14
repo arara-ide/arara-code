@@ -50,7 +50,7 @@ Touches: src/vs/workbench/common/arara.defaults.ts (new),
 +		'explorer.confirmPasteNative': false,
 +		'explorer.compactFolders': false,
 +
-+		'scm.repositories.sortOrder': 'name',
++		'scm.repositories.sortOrder': 'changes',
 +		'scm.repositories.selectionMode': 'single',
 +		'scm.repositories.visible': 0,
 +		'git.autofetch': true,
