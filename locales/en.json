@@ -41,5 +41,10 @@
   "Workspace mode": "Workspace mode",
   "Friends": "Friends",
   "Orchestra": "Orchestra",
-  "Arara Chat": "Arara Chat"
+  "Arara Chat": "Arara Chat",
+  "Sort Repositories": "Sort Repositories",
+  "Most Changes First": "Most Changes First",
+  "Sort by Branch": "Sort by Branch",
+  "Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.": "Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.",
+  "Sort repositories by current branch name.": "Sort repositories by current branch name."
 }

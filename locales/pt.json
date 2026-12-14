@@ -41,5 +41,10 @@
   "Workspace mode": "Modo de trabalho",
   "Friends": "Amigos",
   "Orchestra": "Orquestra",
-  "Arara Chat": "Arara Chat"
+  "Arara Chat": "Arara Chat",
+  "Sort Repositories": "Classificar Repositórios",
+  "Most Changes First": "Mais alterações primeiro",
+  "Sort by Branch": "Classificar por Branch",
+  "Show repositories with unstaged changes first, then those with only staged changes, then clean repositories. Sort each group by change count.": "Mostrar primeiro os repositórios com alterações não preparadas, depois os que têm apenas alterações preparadas e, por último, os sem alterações. Ordenar cada grupo pela quantidade de alterações.",
+  "Sort repositories by current branch name.": "Classificar os repositórios pelo nome da branch atual."
 }
