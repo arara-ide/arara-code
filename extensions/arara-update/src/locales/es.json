@@ -28,6 +28,7 @@
   "Installing Arara Vibes…": "Instalando Arara Vibes…",
   "Could not prepare automatic restart. Arara Code will stay open. Close it and reopen it to use the update.": "No se pudo preparar el reinicio automático. Arara Code seguirá abierto. Ciérralo y vuelve a abrirlo para usar la actualización.",
   "Open installer in Finder": "Abrir instalador en Finder",
+  "macOS blocked automatic installation of Arara Vibes. Open the installer in Finder, drag Arara Vibes to Applications, then open it from there.": "macOS bloqueó la instalación automática de Arara Vibes. Abre el instalador en Finder, arrastra Arara Vibes a Aplicaciones y ábrelo desde allí.",
   "macOS blocked automatic installation. Open the installer in Finder, close Arara Code, drag the new app to Applications and choose Replace. When reopening, follow any approval requested by macOS in System Settings > Privacy & Security.": "macOS bloqueó la instalación automática. Abre el instalador en Finder, cierra Arara Code, arrastra la nueva aplicación a Aplicaciones y elige Reemplazar. Al volver a abrirla, sigue la aprobación que macOS solicite en Ajustes del Sistema > Privacidad y seguridad.",
   "Try Arara Vibes from the Microsoft Store. Use your Arara chat in a floating window.": "Prueba Arara Vibes desde Microsoft Store. Usa tu chat de Arara en una ventana flotante.",
   "Could not open Microsoft Store. Open its Library to install Arara Vibes.": "No se pudo abrir Microsoft Store. Abre su Biblioteca para instalar Arara Vibes.",
