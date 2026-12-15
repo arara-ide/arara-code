@@ -2,7 +2,8 @@
 
 const { basename, dirname, join } = require('node:path');
 const { promisify } = require('node:util');
-const { installMacDmg, macMainPid, MAC_GATEKEEPER_REJECTED } = require('./mac-install');
+const { installMacDmg, macMainPid } = require('./mac-install');
+const { offerManualMacInstall } = require('./mac-install-prompt');
 const { UpdateBusy } = require('./busy');
 const { registerComponents } = require('./component-register');
 const { UpdateChecker } = require('./checker');
@@ -147,14 +148,7 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
       try {
         await deps.installMacDmg(verified.file, 'arara-code', { appRoot: vscode.env.appRoot, waitPid });
       } catch (error) {
-        if (error.code !== MAC_GATEKEEPER_REJECTED) throw error;
-        const open = t('Open installer in Finder');
-        const selected = await vscode.window.showInformationMessage(
-          t('macOS blocked automatic installation. Open the installer in Finder, close Arara Code, drag the new app to Applications and choose Replace. When reopening, follow any approval requested by macOS in System Settings > Privacy & Security.'),
-          { modal: true }, open,
-        );
-        if (selected === open) await deps.execFile('/usr/bin/open', [verified.file]);
-        return;
+        return offerManualMacInstall(vscode, error, verified.file, 'arara-code', abort.signal, deps.execFile);
       }
       await vscode.commands.executeCommand('workbench.action.quit');
       return;

@@ -3,6 +3,7 @@
 const { installedCompanion, installedMacCompanionVersion, prepareCompanion, installMacDmg, pruneInstalledMacCompanion } = require('./companion');
 const { setLanguage, t } = require('./i18n');
 const { storeUri } = require('./store');
+const { offerManualMacInstall } = require('./mac-install-prompt');
 
 function registerCompanion(context, vscode, deps = { installedCompanion, installedMacCompanionVersion, prepareCompanion, installMacDmg, pruneInstalledMacCompanion, env: process.env, platform: process.platform }) {
   if (vscode.env.remoteName || deps.env.ARARA_DISABLE_COMPANION_DOWNLOAD === '1') return;
@@ -24,8 +25,12 @@ function registerCompanion(context, vscode, deps = { installedCompanion, install
       if (!disposed && choice === install) {
         if (deps.platform === 'win32') { if (!await vscode.env.openExternal(vscode.Uri.parse(storeUri('arara-vibes')))) throw new Error('Could not open the Microsoft Store'); }
         else if (deps.platform === 'darwin') {
-          const app = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Installing Arara Vibes…') }, () => deps.installMacDmg(file, product));
-          if (app) await clean(app);
+          try {
+            const app = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Installing Arara Vibes…') }, () => deps.installMacDmg(file, product));
+            if (app) await clean(app);
+          } catch (error) {
+            return offerManualMacInstall(vscode, error, file, product, controller.signal, deps.execFile);
+          }
         }
         else if (!await vscode.env.openExternal(vscode.Uri.file(file))) throw new Error('Could not open companion installer');
       }

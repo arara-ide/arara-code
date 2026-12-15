@@ -3,6 +3,7 @@
 const { test, mock, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { registerCompanion } = require('../src/companion-register');
+const { MAC_GATEKEEPER_REJECTED } = require('../src/mac-install');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 afterEach(() => mock.timers.reset());
 
@@ -43,8 +44,45 @@ test('an installation failure reports a result and preserves the running IDE', a
   mock.timers.enable({ apis: ['setTimeout'] }); const h = harness(); h.deps.installMacDmg = async () => { throw new Error('Permission denied'); };
   registerCompanion(h.context, h.vscode, h.deps); mock.timers.tick(20 * 60_000); await tick();
   assert.equal(h.state.errors.length, 1);
+  assert.deepEqual(h.state.external, []);
+  assert.equal(h.state.messages.length, 2);
   assert.deepEqual(h.state.cleanup, []);
 });
+
+for (const [language, fragment, open] of [
+  ['en', 'macOS blocked automatic installation', 'Open installer in Finder'],
+  ['pt-BR', 'O macOS bloqueou a instalação automática', 'Abrir instalador no Finder'],
+  ['es-MX', 'macOS bloqueó la instalación automática', 'Abrir instalador en Finder'],
+]) {
+  for (const choice of ['accept', 'dismiss', 'dispose']) {
+    test(`Gatekeeper offers the prepared Vibes installer in ${language}: ${choice}`, async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      const h = harness();
+      h.vscode.env.language = language;
+      h.deps.installMacDmg = async () => { throw Object.assign(new Error('rejected'), { code: MAC_GATEKEEPER_REJECTED }); };
+      h.deps.execFile = async (...args) => h.state.external.push(args);
+      h.vscode.window.showInformationMessage = async (...args) => {
+        h.state.messages.push(args);
+        if (h.state.messages.length === 1) return args[1];
+        if (choice === 'dispose') h.context.subscriptions[0].dispose();
+        return choice === 'dismiss' ? undefined : args[2];
+      };
+      registerCompanion(h.context, h.vscode, h.deps);
+      mock.timers.tick(20 * 60_000);
+      await tick();
+      assert.equal(h.state.messages.length, 2);
+      const [message, options, action] = h.state.messages[1];
+      assert.ok(message.includes(fragment));
+      assert.match(message, /Arara Vibes/);
+      assert.doesNotMatch(message, /Arara Code/);
+      assert.deepEqual(options, { modal: true });
+      assert.equal(action, open);
+      assert.deepEqual(h.state.external, choice === 'accept' ? [['/usr/bin/open', ['/cache/Vibes.dmg']]] : []);
+      assert.equal(h.state.downloads, 1);
+      assert.deepEqual(h.state.cleanup, []);
+    });
+  }
+}
 
 test('recommends Vibes only after twenty minutes on every platform', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
