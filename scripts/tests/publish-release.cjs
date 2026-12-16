@@ -348,3 +348,28 @@ test('main builds always publish stable releases and submit the Store package', 
   assert.match(store, /needs: \[version, windows, release-windows\]/);
   assert.match(store, /msstore publish/);
 });
+
+test('the Arara Code RS product publishes its own DMG names, title and instructions', async t => {
+  const f = fixture(t);
+  f.env.RELEASE_PRODUCT = 'arara-code-rs';
+  f.env.PRERELEASE = 'false';
+  const rsVersion = '1.135.07120';
+  await f.run(`AraraCodeRS-darwin-arm64-${rsVersion}.dmg`);
+  await f.run(`arara-code-rs_${rsVersion}_amd64.deb`);
+  assert.deepEqual(f.state.uploads.filter(name => name !== 'SHA256SUMS'), [`AraraCodeRS-darwin-arm64-${rsVersion}.dmg`, `arara-code-rs_${rsVersion}_amd64.deb`]);
+  assert.match(f.state.notes, /^Arara Code RS 1\.135\.07120\./);
+  assert.match(f.state.notes, /sudo apt install \.\/arara-code-rs_1\.135\.07120_amd64\.deb/);
+  assert.match(f.state.notes, /xattr -cr "\/Applications\/Arara Code RS\.app"/);
+  assert.doesNotMatch(f.state.notes, /uninstall/);
+  await assert.rejects(f.run(`AraraCode-darwin-arm64-${rsVersion}.dmg`), /Expected only packages/);
+  const notes = releaseNotes(rsVersion, [`arara-code_${rsVersion}_amd64.deb`], '', false);
+  assert.match(notes, /^Arara Code 1\.135\.07120\./);
+  assert.match(notes, /arara-code-uninstall --all/);
+});
+
+test('an unknown release product stops before touching the release', async t => {
+  const f = fixture(t);
+  f.env.RELEASE_PRODUCT = 'other';
+  await assert.rejects(f.run(), /Unknown release product/);
+  assert.equal(f.state.creates, 0);
+});
