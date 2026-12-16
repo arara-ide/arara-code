@@ -252,3 +252,21 @@ test('a direct installation removes the previous copy after the new application 
   assert.equal(await fs.readFile(join(f.destination, 'Contents/version'), 'utf8'), 'new');
   assert.deepEqual(await fs.readdir(join(f.home, 'Applications')), ['Arara Code.app']);
 });
+
+test('unnotarized installation skips only Gatekeeper and keeps signature checks', async t => {
+  const f = await fixture(t);
+  await fs.rm(f.destination, { recursive: true });
+  f.state.rejectPolicy = true;
+  await installMacDmg('/cache/update.dmg', 'arara-code', { ...f.options, allowUnnotarized: true }, f.deps);
+  assert.equal(await fs.readFile(join(f.destination, 'Contents/version'), 'utf8'), 'new');
+  assert.ok(!f.calls.some(([command]) => command.endsWith('spctl')));
+  assert.ok(f.calls.some(([command, args]) => command.endsWith('codesign') && args.includes('--deep') && args.includes('--strict')));
+});
+
+test('unnotarized installation still rejects an invalid signature', async t => {
+  const f = await fixture(t);
+  await fs.rm(f.destination, { recursive: true });
+  f.state.fail = '/usr/bin/codesign';
+  await assert.rejects(installMacDmg('/cache/update.dmg', 'arara-code', { ...f.options, allowUnnotarized: true }, f.deps), /Native command failed/);
+  await assert.rejects(fs.access(f.destination));
+});

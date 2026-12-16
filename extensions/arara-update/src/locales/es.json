@@ -33,5 +33,7 @@
   "Try Arara Vibes from the Microsoft Store. Use your Arara chat in a floating window.": "Prueba Arara Vibes desde Microsoft Store. Usa tu chat de Arara en una ventana flotante.",
   "Could not open Microsoft Store. Open its Library to install Arara Vibes.": "No se pudo abrir Microsoft Store. Abre su Biblioteca para instalar Arara Vibes.",
   "$(warning) Could not update Arara extensions. Arara Code will try again when it opens.": "$(warning) No se pudieron actualizar las extensiones de Arara. Arara Code lo intentará de nuevo al abrirse.",
-  "$(check) Arara extensions updated. Reload the window to use them.": "$(check) Extensiones de Arara actualizadas. Recarga la ventana para usarlas."
+  "$(check) Arara extensions updated. Reload the window to use them.": "$(check) Extensiones de Arara actualizadas. Recarga la ventana para usarlas.",
+  "Install anyway": "Instalar de todos modos",
+  "macOS could not verify Arara Vibes automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security.": "macOS no pudo verificar Arara Vibes automáticamente. ¿Instalarlo de todos modos? Si macOS bloquea la primera apertura, permítela en Configuración del Sistema > Privacidad y seguridad."
 }

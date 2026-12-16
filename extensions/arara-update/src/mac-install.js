@@ -86,7 +86,7 @@ function macUpdateRequirement(output, product) {
   return match && match[2] === PRODUCTS[product]?.id ? `=${match[1]}` : null;
 }
 
-async function verifyMacUpdate(incoming, destination, product, execFile) {
+async function verifyMacUpdate(incoming, destination, product, execFile, allowUnnotarized = false) {
   await execFile('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--all-architectures', incoming]);
   if (destination) {
     const signature = await execFile('/usr/bin/codesign', ['--display', '--requirements', '-', destination]);
@@ -97,6 +97,7 @@ async function verifyMacUpdate(incoming, destination, product, execFile) {
       return;
     }
   }
+  if (allowUnnotarized) return;
   try {
     await execFile('/usr/sbin/spctl', ['--assess', '--type', 'execute', incoming]);
   } catch (error) {
@@ -148,7 +149,7 @@ async function installMacDmg(file, product, options = {}, deps = {}) {
     await io.chmod(stage, 0o700);
     const incoming = join(stage, 'incoming.app');
     await execFile('/usr/bin/ditto', ['--norsrc', '--noextattr', '--noacl', source, incoming]);
-    await verifyMacUpdate(incoming, destinationInfo ? destination : undefined, product, execFile);
+    await verifyMacUpdate(incoming, destinationInfo ? destination : undefined, product, execFile, options.allowUnnotarized === true);
     await identity(incoming);
     if (options.waitPid) {
       const script = join(stage, 'install.sh');

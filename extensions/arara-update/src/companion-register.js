@@ -29,7 +29,10 @@ function registerCompanion(context, vscode, deps = { installedCompanion, install
             const app = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Installing Arara Vibes…') }, () => deps.installMacDmg(file, product));
             if (app) await clean(app);
           } catch (error) {
-            return offerManualMacInstall(vscode, error, file, product, controller.signal, deps.execFile);
+            return offerManualMacInstall(vscode, error, file, product, controller.signal, deps.execFile, async () => {
+              const app = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Installing Arara Vibes…') }, () => deps.installMacDmg(file, product, { allowUnnotarized: true }));
+              if (app) await clean(app);
+            });
           }
         }
         else if (!await vscode.env.openExternal(vscode.Uri.file(file))) throw new Error('Could not open companion installer');
