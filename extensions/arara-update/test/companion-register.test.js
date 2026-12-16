@@ -49,37 +49,44 @@ test('an installation failure reports a result and preserves the running IDE', a
   assert.deepEqual(h.state.cleanup, []);
 });
 
-for (const [language, fragment, open] of [
-  ['en', 'macOS blocked automatic installation', 'Open installer in Finder'],
-  ['pt-BR', 'O macOS bloqueou a instalação automática', 'Abrir instalador no Finder'],
-  ['es-MX', 'macOS bloqueó la instalación automática', 'Abrir instalador en Finder'],
+for (const [language, fragment, anyway, open] of [
+  ['en', 'macOS could not verify Arara Vibes automatically', 'Install anyway', 'Open installer in Finder'],
+  ['pt-BR', 'O macOS não conseguiu verificar o Arara Vibes automaticamente', 'Instalar mesmo assim', 'Abrir instalador no Finder'],
+  ['es-MX', 'macOS no pudo verificar Arara Vibes automáticamente', 'Instalar de todos modos', 'Abrir instalador en Finder'],
 ]) {
-  for (const choice of ['accept', 'dismiss', 'dispose']) {
-    test(`Gatekeeper offers the prepared Vibes installer in ${language}: ${choice}`, async () => {
+  for (const choice of ['install', 'finder', 'dismiss', 'dispose']) {
+    test(`Gatekeeper offers to install Vibes anyway in ${language}: ${choice}`, async () => {
       mock.timers.enable({ apis: ['setTimeout'] });
       const h = harness();
       h.vscode.env.language = language;
-      h.deps.installMacDmg = async () => { throw Object.assign(new Error('rejected'), { code: MAC_GATEKEEPER_REJECTED }); };
+      h.deps.installMacDmg = async (...args) => {
+        h.state.installs.push(args);
+        if (!args[2]?.allowUnnotarized) throw Object.assign(new Error('rejected'), { code: MAC_GATEKEEPER_REJECTED });
+        return '/Applications/Arara Vibes.app';
+      };
       h.deps.execFile = async (...args) => h.state.external.push(args);
       h.vscode.window.showInformationMessage = async (...args) => {
         h.state.messages.push(args);
         if (h.state.messages.length === 1) return args[1];
-        if (choice === 'dispose') h.context.subscriptions[0].dispose();
-        return choice === 'dismiss' ? undefined : args[2];
+        if (choice === 'dispose') { h.context.subscriptions[0].dispose(); return args[2]; }
+        return choice === 'install' ? args[2] : choice === 'finder' ? args[3] : undefined;
       };
       registerCompanion(h.context, h.vscode, h.deps);
       mock.timers.tick(20 * 60_000);
-      await tick();
+      await tick(); await tick();
       assert.equal(h.state.messages.length, 2);
-      const [message, options, action] = h.state.messages[1];
+      const [message, options, install, finder] = h.state.messages[1];
       assert.ok(message.includes(fragment));
-      assert.match(message, /Arara Vibes/);
       assert.doesNotMatch(message, /Arara Code/);
       assert.deepEqual(options, { modal: true });
-      assert.equal(action, open);
-      assert.deepEqual(h.state.external, choice === 'accept' ? [['/usr/bin/open', ['/cache/Vibes.dmg']]] : []);
+      assert.equal(install, anyway);
+      assert.equal(finder, open);
+      assert.deepEqual(h.state.installs, choice === 'install'
+        ? [['/cache/Vibes.dmg', 'arara-vibes'], ['/cache/Vibes.dmg', 'arara-vibes', { allowUnnotarized: true }]]
+        : [['/cache/Vibes.dmg', 'arara-vibes']]);
+      assert.deepEqual(h.state.external, choice === 'finder' ? [['/usr/bin/open', ['/cache/Vibes.dmg']]] : []);
+      assert.deepEqual(h.state.cleanup, choice === 'install' ? [['arara-vibes', '0.1.17']] : []);
       assert.equal(h.state.downloads, 1);
-      assert.deepEqual(h.state.cleanup, []);
     });
   }
 }

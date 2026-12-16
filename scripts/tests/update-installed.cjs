@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildExtension } = require('../extension-layout.cjs');
-const { findInstallation, installCandidates, parseArgs, updateInstalled } = require('../update-installed.cjs');
+const { desktopTargets, findInstallation, installCandidates, parseArgs, updateInstalled } = require('../update-installed.cjs');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arara update installed '));
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
@@ -94,6 +94,45 @@ try {
   assert.throws(() => updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'orchestra']), backupDir: path.join(dir, 'backups') }, quiet), /missing release files: dist\/webview\/webview.js/);
   assert.equal(read(path.join(app, 'extensions/arara-orchestra/dist/webview/webview.js')), 'view', 'a broken build never reaches the installation');
 
+  assert.deepEqual(parseArgs([]).desktop, 'auto');
+  assert.deepEqual(parseArgs(['--only', 'desktop']), { ...parseArgs([]), only: [], desktop: 'required' });
+  assert.equal(parseArgs(['--only', 'ai,desktop']).desktop, 'required');
+  assert.equal(parseArgs(['--only', 'ai']).desktop, 'off');
+  assert.equal(parseArgs(['--skip-desktop']).desktop, 'off');
+  assert.throws(() => updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'desktop']), backupDir: path.join(dir, 'backups') }, quiet), /arara-desktop not found/);
+
+  const desktopRepo = path.join(workspace, 'arara-desktop');
+  write(path.join(desktopRepo, 'package.json'), '{}');
+  const home = path.join(dir, 'home');
+  write(path.join(app, '..', '..', 'Helpers', 'Arara Desktop.app', 'Contents', 'MacOS', 'arara-desktop'), 'old embedded');
+  write(path.join(home, '.arara', 'desktop', 'Arara Desktop.app', 'Contents', 'MacOS', 'arara-desktop'), 'old downloaded');
+  assert.throws(() => updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'desktop']), backupDir: path.join(dir, 'backups'), platform: 'darwin', home }, quiet), /missing build files in dist\/: Arara Desktop.app/);
+  assert.equal(read(path.join(app, '..', '..', 'Helpers', 'Arara Desktop.app', 'Contents', 'MacOS', 'arara-desktop')), 'old embedded', 'a missing build never reaches the installation');
+  write(path.join(desktopRepo, 'dist', 'Arara Desktop.app', 'Contents', 'MacOS', 'arara-desktop'), 'new desktop');
+  write(path.join(desktopRepo, 'dist', 'Arara Desktop.app', 'Contents', 'Resources', 'locales', 'pt.json'), '{}');
+  const desktopBuilds = [];
+  const dryDesktop = updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--dry-run', '--only', 'desktop']), backupDir: path.join(dir, 'backups'), platform: 'darwin', home }, quiet, () => assert.fail('extensions are not built'), repo => desktopBuilds.push(repo));
+  assert.deepEqual(desktopBuilds, [desktopRepo]);
+  assert.deepEqual(dryDesktop.desktop, []);
+  assert.equal(read(path.join(home, '.arara', 'desktop', 'Arara Desktop.app', 'Contents', 'MacOS', 'arara-desktop')), 'old downloaded');
+  const desktopResult = updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'desktop']), backupDir: path.join(dir, 'backups'), platform: 'darwin', home }, quiet);
+  const embedded = path.join(install, 'Contents', 'Helpers', 'Arara Desktop.app');
+  assert.deepEqual(desktopResult.desktop.map(item => fs.realpathSync.native(item)), [fs.realpathSync.native(embedded), fs.realpathSync.native(path.join(home, '.arara', 'desktop', 'Arara Desktop.app'))]);
+  assert.equal(read(path.join(embedded, 'Contents', 'MacOS', 'arara-desktop')), 'new desktop');
+  assert.equal(read(path.join(home, '.arara', 'desktop', 'Arara Desktop.app', 'Contents', 'MacOS', 'arara-desktop')), 'new desktop');
+  assert.ok(fs.existsSync(path.join(embedded, 'Contents', 'Resources', 'locales', 'pt.json')));
+  assert.equal(read(path.join(desktopResult.backup, 'arara-desktop', 'embedded', 'Contents', 'MacOS', 'arara-desktop')), 'old embedded');
+  assert.equal(read(path.join(desktopResult.backup, 'arara-desktop', 'managed-3', 'Contents', 'MacOS', 'arara-desktop')), 'old downloaded');
+  assert.ok(!fs.existsSync(path.join(home, 'Applications', 'Arara Desktop.app')), 'copies that were never downloaded are not created');
+  assert.equal(read(path.join(app, 'extensions/arara-ai/dist/extension.js')), 'new ai', '--only desktop leaves extensions alone');
+
+  const linuxDesktop = desktopTargets(linuxApp, 'linux', '/home/u');
+  assert.equal(linuxDesktop[0].dir, path.join(linuxApp, 'resources', 'arara-desktop'));
+  assert.deepEqual(linuxDesktop.slice(1).map(target => target.dir), [path.join('/home/u', '.arara', 'desktop')]);
+  const windowsApp = path.join(dir, 'Arara Code', 'resources', 'app');
+  assert.equal(desktopTargets(windowsApp, 'win32', home)[0].dir, path.join(windowsApp, 'resources', 'arara-desktop'));
+  assert.deepEqual(desktopTargets(windowsApp, 'win32', home).slice(1).map(target => target.dir), [path.join(home, '.arara', 'desktop')]);
+
   const calls = [];
   const spawn = (command, args, options) => { calls.push([path.relative(workspace, options.cwd), command, ...args]); return { status: 0 }; };
   fs.mkdirSync(path.join(bot, 'node_modules'), { recursive: true });
@@ -105,7 +144,7 @@ try {
     [path.join('arara-bot', 'extension'), 'npm', 'run', '--silent', 'stage'],
   ]);
   assert.throws(() => buildExtension('arara-ai', ai, () => ({ status: 2 })), /npm ci --no-audit --no-fund failed/);
-  console.log('PASS: update-installed finds the installation, backs up, replaces only built release files, checks SHA-256, enables API proposals and refuses broken builds.');
+  console.log('PASS: update-installed finds the installation, backs up, replaces only built release files, checks SHA-256, enables API proposals, refreshes embedded and downloaded Arara Desktop copies and refuses broken builds.');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

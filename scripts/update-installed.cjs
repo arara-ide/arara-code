@@ -5,11 +5,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { ALL_EXTENSIONS, EXTENSIONS, buildExtension, stageExtension } = require('./extension-layout.cjs');
+const { embeddedTarget } = require('./embed-arara-desktop.cjs');
 
 const APP_NAME = 'Arara Code';
 const APP_ID = 'arara-code';
 const AI_EXTENSION_ID = 'arara.arara-ai';
+const DESKTOP = 'arara-desktop';
 
 function installCandidates(platform = process.platform, home = os.homedir(), env = process.env) {
   if (platform === 'darwin') return [`/Applications/${APP_NAME}.app`, path.join(home, 'Applications', `${APP_NAME}.app`)].map(app => path.join(app, 'Contents', 'Resources', 'app'));
@@ -41,13 +44,18 @@ function findInstallation(explicit, candidates = installCandidates()) {
 }
 
 function parseArgs(argv) {
-  const options = { only: [...EXTENSIONS], build: true, environment: 'production', dryRun: false };
+  const options = { only: [...EXTENSIONS], desktop: 'auto', build: true, environment: 'production', dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => { const next = argv[++i]; if (!next || next.startsWith('--')) throw new Error(`${arg} needs a value.`); return next; };
     if (arg === '--app') options.app = value();
     else if (arg === '--workspace') options.workspace = value();
-    else if (arg === '--only') options.only = value().split(',').map(name => name.trim()).filter(Boolean).map(name => name.startsWith('arara-') ? name : `arara-${name}`);
+    else if (arg === '--only') {
+      const names = value().split(',').map(name => name.trim()).filter(Boolean).map(name => name.startsWith('arara-') ? name : `arara-${name}`);
+      options.desktop = names.includes(DESKTOP) ? 'required' : 'off';
+      options.only = names.filter(name => name !== DESKTOP);
+    }
+    else if (arg === '--skip-desktop') options.desktop = 'off';
     else if (arg === '--environment') options.environment = value();
     else if (arg === '--backup-dir') options.backupDir = value();
     else if (arg === '--skip-build') options.build = false;
@@ -56,7 +64,7 @@ function parseArgs(argv) {
     else throw new Error(`Unknown option: ${arg}`);
   }
   const unknown = options.only.filter(name => !ALL_EXTENSIONS.includes(name));
-  if (unknown.length || !options.only.length) throw new Error(`--only accepts ${ALL_EXTENSIONS.map(name => name.replace('arara-', '')).join(', ')}.`);
+  if (unknown.length || !options.only.length && options.desktop !== 'required') throw new Error(`--only accepts ${[...ALL_EXTENSIONS, DESKTOP].map(name => name.replace('arara-', '')).join(', ')}.`);
   if (!['production', 'local'].includes(options.environment)) throw new Error('--environment accepts production or local.');
   return options;
 }
@@ -121,7 +129,59 @@ function replaceExtension(staged, target, backup) {
   fs.renameSync(next, target);
 }
 
-function updateInstalled(options, log = console.log, build = buildExtension) {
+function packagedRoot(app, platform = process.platform) {
+  return path.resolve(app, platform === 'darwin' ? '../../..' : '../..');
+}
+
+function desktopTargets(app, platform = process.platform, home = userHome()) {
+  const embedded = { label: 'embedded', dir: embeddedTarget(platform, packagedRoot(app, platform)), required: true };
+  const managed = platform === 'darwin'
+    ? [path.join(home, 'Applications', 'Arara Desktop.app'), '/Applications/Arara Desktop.app', path.join(home, '.arara', 'desktop', 'Arara Desktop.app')]
+    : [path.join(home, '.arara', 'desktop')];
+  return [embedded, ...managed.map((dir, index) => ({ label: `managed-${index + 1}`, dir, required: false }))];
+}
+
+function desktopEntries(platform = process.platform) {
+  return platform === 'darwin' ? ['Arara Desktop.app'] : platform === 'win32' ? ['arara-desktop.exe', 'version.json'] : ['arara-desktop', 'version.json', 'arara-desktop.png'];
+}
+
+function stageDesktop(repo, dest, platform = process.platform) {
+  const dist = path.join(repo, 'dist');
+  const entries = desktopEntries(platform);
+  const missing = entries.filter(entry => entry !== 'arara-desktop.png' && !fs.existsSync(path.join(dist, entry)));
+  if (missing.length) throw new Error(`${DESKTOP}: missing build files in dist/: ${missing.join(', ')}. Run npm run build in ${repo}.`);
+  fs.mkdirSync(dest, { recursive: true });
+  if (platform === 'darwin') fs.cpSync(path.join(dist, entries[0]), dest, { recursive: true, verbatimSymlinks: true });
+  else for (const entry of entries) if (fs.existsSync(path.join(dist, entry))) fs.copyFileSync(path.join(dist, entry), path.join(dest, entry));
+}
+
+function buildDesktop(repo, spawn = spawnSync) {
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  for (const args of [...(fs.existsSync(path.join(repo, 'node_modules')) ? [] : [['ci', '--no-audit', '--no-fund']]), ['run', '--silent', 'build']]) {
+    const result = spawn(npm, args, { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' });
+    if (result.status !== 0) throw new Error(`${DESKTOP}: npm ${args.join(' ')} failed`);
+  }
+}
+
+function updateDesktop({ app, repo, stagingRoot, backupRoot, dryRun, platform = process.platform, home }, log) {
+  const staged = path.join(stagingRoot, DESKTOP);
+  stageDesktop(repo, staged, platform);
+  const targets = desktopTargets(app, platform, home).filter(target => target.required || fs.existsSync(target.dir));
+  const updated = [];
+  for (const target of targets) {
+    if (dryRun) { log(`would replace ${target.dir} (${files(staged).length} files)`); continue; }
+    assertWritable(path.dirname(target.dir));
+    replaceExtension(staged, target.dir, path.join(backupRoot, DESKTOP, target.label));
+    const bad = mismatches(digest(staged), digest(target.dir));
+    if (bad.length) throw new Error(`${DESKTOP}: installed files differ from the local build at ${target.dir}: ${bad.slice(0, 5).join(', ')}`);
+    updated.push(target.dir);
+    log(`✓ ${DESKTOP}: ${target.dir} (${files(target.dir).length} files checked by SHA-256)`);
+  }
+  if (updated.length && platform === 'darwin') log('macOS: the local Arara Desktop build has a new signature; allow Accessibility for Arara Desktop again if desktop control reports a missing permission.');
+  return updated;
+}
+
+function updateInstalled(options, log = console.log, build = buildExtension, desktopBuild = buildDesktop) {
   const workspace = path.resolve(options.workspace || path.join(__dirname, '..', '..'));
   const app = findInstallation(options.app);
   const extensionsDir = path.join(app, 'extensions');
@@ -129,18 +189,23 @@ function updateInstalled(options, log = console.log, build = buildExtension) {
   const backupRoot = path.resolve(options.backupDir || path.join(userHome(), '.arara-code', 'local-update-backups'), stamp);
   const stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'arara-update-installed-'));
   const repos = Object.fromEntries(options.only.map(name => [name, path.join(workspace, name)]));
-  const result = { app, backup: backupRoot, updated: [], proposals: [] };
+  const result = { app, backup: backupRoot, updated: [], proposals: [], desktop: [] };
+  const desktopRepo = path.join(workspace, DESKTOP);
+  const desktop = options.desktop === 'required' || options.desktop === 'auto' && fs.existsSync(path.join(desktopRepo, 'package.json'));
   try {
     for (const [name, repo] of Object.entries(repos)) if (!fs.existsSync(path.join(repo, 'package.json'))) throw new Error(`${name} not found at ${repo}.`);
+    if (options.desktop === 'required' && !fs.existsSync(path.join(desktopRepo, 'package.json'))) throw new Error(`${DESKTOP} not found at ${desktopRepo}.`);
     log(`Installation: ${app}`);
     if (options.build && elevated()) throw new Error('Do not build as root: it leaves root-owned files in the repositories. Run without sudo first; it builds and tells you the next command.');
     for (const [name, repo] of Object.entries(repos)) {
       if (options.build) { log(`» Building ${name}…`); build(name, repo); }
       stageExtension(name, repo, path.join(stagingRoot, name), options.environment);
     }
+    if (desktop && options.build) { log(`» Building ${DESKTOP}…`); desktopBuild(desktopRepo); }
     if (!options.dryRun) assertWritable(extensionsDir);
     if (options.dryRun) {
       for (const name of options.only) log(`would replace ${path.join(extensionsDir, name)} (${files(path.join(stagingRoot, name)).length} files)`);
+      if (desktop) updateDesktop({ app, repo: desktopRepo, stagingRoot, backupRoot, dryRun: true, platform: options.platform, home: options.home }, log);
       return result;
     }
     for (const name of options.only) {
@@ -151,6 +216,7 @@ function updateInstalled(options, log = console.log, build = buildExtension) {
       result.updated.push(name);
       log(`✓ ${name}: ${files(target).length} files checked by SHA-256`);
     }
+    if (desktop) result.desktop = updateDesktop({ app, repo: desktopRepo, stagingRoot, backupRoot, dryRun: false, platform: options.platform, home: options.home }, log);
     if (options.only.includes('arara-ai')) result.proposals = enableProposals(app, path.join(stagingRoot, 'arara-ai'), backupRoot);
     if (result.proposals.length) log(`product.json: enabled API proposals ${result.proposals.join(', ')} for ${AI_EXTENSION_ID}`);
     log(`Backup: ${backupRoot}`);
@@ -164,18 +230,20 @@ function updateInstalled(options, log = console.log, build = buildExtension) {
 
 const USAGE = `Usage: node scripts/update-installed.cjs [options]
 
-Builds ${EXTENSIONS.join(', ')} from the sibling folders and replaces the copies
-embedded in the installed ${APP_NAME} (Linux, macOS and Windows). Each replaced folder is backed up first.
+Builds ${EXTENSIONS.join(', ')} and ${DESKTOP} from the sibling folders and replaces the copies
+embedded in the installed ${APP_NAME} (Linux, macOS and Windows), plus any downloaded ${DESKTOP}
+(~/.arara/desktop, and on macOS /Applications or ~/Applications). Each replaced folder is backed up first.
 
   --app <path>           installation folder, .app bundle or resources/app (default: auto-detect)
-  --only ${ALL_EXTENSIONS.map(name => name.replace('arara-', '')).join(',')}  update only these extensions
+  --only ${[...ALL_EXTENSIONS, DESKTOP].map(name => name.replace('arara-', '')).join(',')}  update only these components
+  --skip-desktop         leave ${DESKTOP} untouched
   --workspace <path>     folder with the arara-* repositories (default: parent of arara-code)
   --environment <name>   production (default) or local API and panel URLs for arara-ai
   --backup-dir <path>    backups root (default: ~/.arara-code/local-update-backups)
   --skip-build           use the current dist/ of each repository
   --dry-run              build and stage, but change nothing in the installation`;
 
-module.exports = { digest, findInstallation, installCandidates, mismatches, parseArgs, updateInstalled };
+module.exports = { desktopTargets, digest, findInstallation, installCandidates, mismatches, parseArgs, updateInstalled };
 
 if (require.main === module) {
   try {

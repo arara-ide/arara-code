@@ -4,7 +4,8 @@ const { newerVersion } = require('./version');
 const { installerName } = require('./downloads');
 
 const CHECK_INTERVAL_MS = 20 * 60_000;
-const RELEASES_URL = 'https://api.github.com/repos/arara-ide/arara-code/releases?per_page=100';
+const { releasesApi } = require('./products');
+const RELEASES_URL = releasesApi('arara-code');
 
 const defaultTimer = (fn, ms) => {
   const timer = setInterval(fn, ms);
@@ -40,7 +41,7 @@ class UpdateChecker {
 
   async latest(than = this.options.currentVersion) {
     const fetchImpl = this.options.fetchImpl ?? fetch;
-    const res = await fetchImpl(RELEASES_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+    const res = await fetchImpl(this.options.product ? releasesApi(this.options.product) : RELEASES_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
     const body = await res.json();
     if (!Array.isArray(body)) return null;

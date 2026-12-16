@@ -16,7 +16,8 @@ const { installedCompanion, installedMacCompanionVersion } = require('./companio
 const UPDATE_OPEN_COMMAND = 'arara.update.open';
 const UPDATE_CONTEXT_KEY = 'arara.update.available';
 const UPDATE_BUSY_CONTEXT_KEY = 'arara.update.busy';
-const DEB_REGISTRY = '/var/lib/dpkg/info/arara-code.list';
+const { ELECTRON, productId } = require('./products');
+const debRegistry = id => `/var/lib/dpkg/info/${id}.list`;
 
 function platformDeps() {
   const fs = require('node:fs');
@@ -49,11 +50,13 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
     return undefined;
   }
   if (!current) return undefined;
+  const id = productId(product);
+  if (id !== ELECTRON && deps.platform === 'win32') return undefined;
   const installedVersion = () => {
     try { return productVersion(deps.readFileSync(productFile, 'utf8')); } catch { return null; }
   };
   if (isStoreInstall(deps.platform, vscode.env.appRoot)) return registerStoreUpdate(context, vscode, deps, current, setContext);
-  const target = updateTarget(deps.platform, hostArch(deps.platform, deps.arch, deps.platform === 'darwin' && deps.arch === 'x64' && !!deps.translated?.()), product, vscode.env.appRoot, deps.existsSync(DEB_REGISTRY));
+  const target = updateTarget(deps.platform, hostArch(deps.platform, deps.arch, deps.platform === 'darwin' && deps.arch === 'x64' && !!deps.translated?.()), product, vscode.env.appRoot, deps.existsSync(debRegistry(id)));
   const downloads = new deps.Downloads(join(context.globalStorageUri.fsPath, 'ide-update-temp'), target);
   const background = deps.env.ARARA_VIBES_BACKGROUND === '1';
   const cleanDownloads = async () => {
@@ -77,6 +80,7 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
   const checker = new deps.Checker({
     currentVersion: current,
     target,
+    product: id,
     onUpdate: async found => {
       if (!newerVersion(found.latest, found.current)) throw new Error('Invalid update version');
       await publish(await downloads.prepare(found.latest, abort.signal));
@@ -146,9 +150,9 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
       if (selected !== proceed) return;
       const waitPid = await deps.macMainPid(vscode.env.appRoot);
       try {
-        await deps.installMacDmg(verified.file, 'arara-code', { appRoot: vscode.env.appRoot, waitPid });
+        await deps.installMacDmg(verified.file, id, { appRoot: vscode.env.appRoot, waitPid });
       } catch (error) {
-        return offerManualMacInstall(vscode, error, verified.file, 'arara-code', abort.signal, deps.execFile);
+        return offerManualMacInstall(vscode, error, verified.file, id, abort.signal, deps.execFile);
       }
       await vscode.commands.executeCommand('workbench.action.quit');
       return;
