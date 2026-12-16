@@ -35,5 +35,11 @@
   "$(warning) Could not update Arara extensions. Arara Code will try again when it opens.": "$(warning) Could not update Arara extensions. Arara Code will try again when it opens.",
   "$(check) Arara extensions updated. Reload the window to use them.": "$(check) Arara extensions updated. Reload the window to use them.",
   "Install anyway": "Install anyway",
-  "macOS could not verify Arara Vibes automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security.": "macOS could not verify Arara Vibes automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security."
+  "macOS could not verify Arara Vibes automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security.": "macOS could not verify Arara Vibes automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security.",
+  "Install Arara Code RS": "Install Arara Code RS",
+  "Not now": "Not now",
+  "Installing Arara Code RS…": "Installing Arara Code RS…",
+  "Arara Code RS is ready to install. Try the Rust edition next to your current Arara Code.": "Arara Code RS is ready to install. Try the Rust edition next to your current Arara Code.",
+  "Arara Code RS could not be installed. You can download it from the Arara downloads page.": "Arara Code RS could not be installed. You can download it from the Arara downloads page.",
+  "macOS could not verify Arara Code RS automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security.": "macOS could not verify Arara Code RS automatically. Install it anyway? If macOS blocks the first launch, allow it in System Settings > Privacy & Security."
 }

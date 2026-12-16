@@ -11,6 +11,9 @@ const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { newerVersion, versionPattern } = require('./version');
 const { installedStoreCompanion, latestStoreVersion } = require('./store');
+const { PRODUCTS, RS, productInfo, releaseDownload, releasesApi } = require('./products');
+const COMPANIONS = Object.keys(PRODUCTS);
+const MAC_PATTERNS = { 'arara-vibes': 'AraraVibes', 'arara-code': 'AraraCode', [RS]: 'AraraCodeRS' };
 const companionDownloadRoot = product => join(homedir(), '.arara', 'companion-downloads', product);
 const macVersion = version => typeof version === 'string' ? version.replace(/^v/, '') : '';
 
@@ -22,8 +25,7 @@ async function installedMacCompanionVersion(app, execute = promisify(execFile)) 
 async function pruneInstalledMacCompanion(product, current, root = companionDownloadRoot(product)) {
   const installed = macVersion(current);
   if (!versionPattern.test(installed)) return;
-  const pattern = product === 'arara-vibes' ? /^AraraVibes-(?:mac|darwin)-(?:arm64|x64|universal)-v?(\d+\.\d+\.\d+)\.dmg$/i
-    : product === 'arara-code' ? /^AraraCode-(?:mac|darwin)-(?:arm64|x64|universal)-v?(\d+\.\d+\.\d+)\.dmg$/i : undefined;
+  const pattern = MAC_PATTERNS[product] && new RegExp(`^${MAC_PATTERNS[product]}-(?:mac|darwin)-(?:arm64|x64|universal)-v?(\\d+\\.\\d+\\.\\d+)\\.dmg$`, 'i');
   if (!pattern) return;
   const discard = name => {
     const version = pattern.exec(name)?.[1];
@@ -52,11 +54,12 @@ async function pruneInstalledMacCompanion(product, current, root = companionDown
 }
 
 function installedCompanion(product, platform = process.platform, home = homedir(), env = process.env, exists = existsSync) {
+  if (platform === 'win32' && product === RS) return undefined;
   if (platform === 'win32') {
     const installed = installedStoreCompanion(product, exists);
     if (installed) return installed;
   }
-  const name = product === 'arara-code' ? 'Arara Code' : 'Arara Vibes';
+  const { name } = productInfo(product);
   const candidates = platform === 'darwin' ? [`/Applications/${name}.app`, join(home, 'Applications', `${name}.app`), ...(product === 'arara-code' ? ['/Applications/AraraCode.app', join(home, 'Applications', 'AraraCode.app')] : [])]
     : platform === 'win32' ? [join(env.LOCALAPPDATA || home, 'Programs', product, `${name}.exe`), join(env.ProgramFiles || 'C:\\Program Files', name, `${name}.exe`)]
       : [`/usr/bin/${product}`, `/opt/${name}/${product}`, join(home, '.local', 'bin', product)];
@@ -64,18 +67,21 @@ function installedCompanion(product, platform = process.platform, home = homedir
 }
 
 function companionAsset(assets, product, platform, arch, format) {
-  if (!['arara-code', 'arara-vibes'].includes(product) || !['x64', 'arm64'].includes(arch)) return undefined;
-  const extension = format ? `.${format}` : platform === 'darwin' ? '.dmg' : platform === 'win32' ? '.exe' : platform === 'linux' ? '.AppImage' : undefined;
+  if (!COMPANIONS.includes(product) || !['x64', 'arm64'].includes(arch)) return undefined;
+  if (product === RS && platform === 'win32') return undefined;
+  const extension = format ? `.${format}` : platform === 'darwin' ? '.dmg' : platform === 'win32' ? '.exe' : platform === 'linux' ? (product === RS ? '.deb' : '.AppImage') : undefined;
   if (!extension) return undefined;
   const matches = assets.filter(asset => asset && typeof asset.name === 'string' && asset.name.endsWith(extension) && !/[\\/]/.test(asset.name));
-  const compatible = asset => platform === 'darwin' && /universal/i.test(asset.name) || (arch === 'arm64' ? /arm64|aarch64/i.test(asset.name) : !/arm64|aarch64|ia32|armv7/i.test(asset.name));
+  const prefix = product === RS ? /^(?:AraraCodeRS-|arara-code-rs_)/ : /^(?!AraraCodeRS-|arara-code-rs_)/;
+  const compatible = asset => prefix.test(asset.name) && ( platform === 'darwin' && /universal/i.test(asset.name) || (arch === 'arm64' ? /arm64|aarch64/i.test(asset.name) : !/arm64|aarch64|ia32|armv7/i.test(asset.name)));
   return matches.find(compatible);
 }
 
 async function latestCompanion(product, options = {}) {
-  if (!['arara-code', 'arara-vibes'].includes(product)) throw new Error('Unknown companion');
+  if (!COMPANIONS.includes(product)) throw new Error('Unknown companion');
+  if ((options.platform || process.platform) === 'win32' && product === RS) throw new Error('Compatible stable release unavailable');
   if ((options.platform || process.platform) === 'win32') return latestStoreVersion(product, options);
-  const response = await (options.fetch || fetch)(`https://api.github.com/repos/arara-ide/${product}/releases?per_page=30`, { signal: options.signal || AbortSignal.timeout(10000), headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Arara-Companion' } });
+  const response = await (options.fetch || fetch)(releasesApi(product, '?per_page=30'), { signal: options.signal || AbortSignal.timeout(10000), headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Arara-Companion' } });
   if (!response.ok) throw new Error(`Release check failed: HTTP ${response.status}`);
   const releases = await response.json();
   if (!Array.isArray(releases)) throw new Error('Invalid companion releases');
@@ -97,7 +103,7 @@ async function digest(file) {
 }
 
 async function prepareCompanion(product, options = {}) {
-  if (!['arara-code', 'arara-vibes'].includes(product)) throw new Error('Unknown companion');
+  if (!COMPANIONS.includes(product)) throw new Error('Unknown companion');
   if ((options.platform || process.platform) === 'win32') throw new Error('Use the Microsoft Store to install or update this product');
   const root = options.root || companionDownloadRoot(product);
   const get = options.fetch || fetch;
@@ -108,14 +114,14 @@ async function prepareCompanion(product, options = {}) {
     const cached = JSON.parse(await readFile(metadata, 'utf8'));
     if ((!options.arch || cached.arch === options.arch) && (!options.version || cached.version === options.version) && (!options.format || cached.file?.endsWith(`.${options.format}`)) && typeof cached.file === 'string' && basename(cached.file) === cached.file && /^[a-f0-9]{64}$/.test(cached.sha256) && await digest(join(root, cached.file)) === cached.sha256) return join(root, cached.file);
   } catch { }
-  const base = `https://github.com/arara-ide/${product}/releases/download/`;
+  const base = releaseDownload(product);
   const request = async url => {
     const response = await get(url, { signal, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Arara-Companion' } });
     if (!response.ok) throw new Error(`Companion download failed: HTTP ${response.status}`);
     return response;
   };
   if (options.version && !/^v?\d+\.\d+\.\d+$/.test(options.version)) throw new Error('Invalid companion version');
-  const release = await (await request(`https://api.github.com/repos/arara-ide/${product}/releases/${options.version ? `tags/${encodeURIComponent(options.version)}` : 'latest'}`)).json();
+  const release = await (await request(releasesApi(product, `/${options.version ? `tags/${encodeURIComponent(options.version)}` : 'latest'}`))).json();
   if (options.version && release.tag_name !== options.version) throw new Error('Unexpected companion release');
   if (release.draft || release.prerelease || !Array.isArray(release.assets)) throw new Error('Stable companion release unavailable');
   const asset = companionAsset(release.assets, product, options.platform || process.platform, options.arch || process.arch, options.format);
