@@ -191,6 +191,7 @@ jobs:
         env:
           ARCH: ${{ inputs.arch }}
         run: |
+          python3 -m pip install --only-binary=:all: --require-hashes -r scripts/macos-dmg-requirements.txt
           mkdir -p release
           bash scripts/package-macos-dmg.sh dist release "$RELEASE_VERSION" "$ARCH"
           (cd release && shasum -a 256 *.dmg > SHA256SUMS)
