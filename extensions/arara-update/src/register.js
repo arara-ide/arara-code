@@ -16,7 +16,7 @@ const { installedCompanion, installedMacCompanionVersion } = require('./companio
 const UPDATE_OPEN_COMMAND = 'arara.update.open';
 const UPDATE_CONTEXT_KEY = 'arara.update.available';
 const UPDATE_BUSY_CONTEXT_KEY = 'arara.update.busy';
-const { ELECTRON, RS, productId } = require('./products');
+const { ELECTRON, productId } = require('./products');
 const debRegistry = id => `/var/lib/dpkg/info/${id}.list`;
 
 function platformDeps() {
@@ -56,25 +56,6 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
     try { return productVersion(deps.readFileSync(productFile, 'utf8')); } catch { return null; }
   };
   if (isStoreInstall(deps.platform, vscode.env.appRoot)) return registerStoreUpdate(context, vscode, deps, current, setContext);
-  if (id === RS) {
-    let seen;
-    let installed = false;
-    const check = () => {
-      const disk = installedVersion();
-      const next = newerVersion(disk, current) && disk === seen;
-      seen = disk;
-      if (next === installed) return;
-      installed = next;
-      void setContext('arara.update.installed', installed).then(() => {
-        if (installed && seen === disk) return vscode.commands.executeCommand('arara.update.restart', { installedVersion: disk });
-      }).catch(error => console.warn('[arara update] Restart notification failed', error));
-    };
-    void setContext('arara.update.installed', false);
-    const timer = setInterval(check, 30000);
-    timer.unref?.();
-    context.subscriptions.push({ dispose: () => clearInterval(timer) });
-    if (vscode.window.onDidChangeWindowState) context.subscriptions.push(vscode.window.onDidChangeWindowState(state => { if (state.focused) check(); }));
-  }
   const target = updateTarget(deps.platform, hostArch(deps.platform, deps.arch, deps.platform === 'darwin' && deps.arch === 'x64' && !!deps.translated?.()), product, vscode.env.appRoot, deps.existsSync(debRegistry(id)));
   const downloads = new deps.Downloads(join(context.globalStorageUri.fsPath, 'ide-update-temp'), target);
   const background = deps.env.ARARA_VIBES_BACKGROUND === '1';
@@ -229,7 +210,7 @@ function registerUpdate(context, vscode, deps = platformDeps()) {
   void cleanDownloads().catch(error => console.warn('[arara update] Cache cleanup failed', error)).finally(() => {
     if (!disposed && !background) checker.start();
   });
-  void deps.registerComponents?.(context, vscode, { busy, target, ideVersion: current, ideUpdateReady: () => !!ready });
+  void deps.registerComponents?.(context, vscode, { busy, ideVersion: current, ideUpdateReady: () => !!ready });
   return checker;
 }
 

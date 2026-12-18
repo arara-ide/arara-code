@@ -92,24 +92,6 @@ function harness({ platform = 'linux', product = {}, appRoot = '/usr/share/arara
 afterEach(() => { setLanguage('en'); mock.timers.reset(); });
 
 describe('update button', () => {
-  it('starts RS on short versions and waits for two matching disk reads before offering restart', async () => {
-    mock.timers.enable({ apis: ['setInterval'] });
-    const h = harness({ platform: 'darwin', product: { applicationName: 'arara-code-rs', version: '0.1.5' } });
-    assert.equal(h.state.checker.options.currentVersion, '0.1.5');
-    assert.equal(h.state.checker.options.target.product, 'arara-code-rs');
-    const values = () => h.state.executed.filter(call => call[1] === 'arara.update.installed').map(call => call[2]);
-    h.state.product.version = '0.1.6';
-    mock.timers.tick(30000);
-    assert.deepEqual(values(), [false]);
-    mock.timers.tick(30000);
-    assert.deepEqual(values(), [false, true]);
-    await Promise.resolve();
-    assert.deepEqual(h.state.executed.filter(call => call[0] === 'arara.update.restart'), [['arara.update.restart', { installedVersion: '0.1.6' }]]);
-    h.state.product.version = '0.1.5';
-    mock.timers.tick(30000);
-    assert.deepEqual(values(), [false, true, false]);
-    assert.equal(harness({ product: { version: '0.1.5' } }).result, undefined);
-  });
   it('cleans the hidden Mac host using the installed editor version without starting a second downloader', async () => {
     const h = harness({ platform: 'darwin', background: true });
     await tick();

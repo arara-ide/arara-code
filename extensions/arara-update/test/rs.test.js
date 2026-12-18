@@ -136,16 +136,3 @@ test('locale catalogs share keys and placeholders', () => {
   }
   for (const key of ['Install Arara Code RS', 'Not now']) assert.ok(catalogs.pt[key] && catalogs.es[key]);
 });
-
-test('component checks identify the exact RS installer without changing Electron requests', async () => {
-  const { ComponentDownloads } = require('../src/component-updates');
-  const keys = [];
-  const downloads = new ComponentDownloads('/tmp', async url => {
-    keys.push(new URL(url).searchParams.get('rsTarget'));
-    return Response.json({ components: [] });
-  });
-  for (const target of [undefined, updateTarget('darwin', 'arm64', rs), updateTarget('darwin', 'x64', rs), updateTarget('linux', 'x64', rs, '/usr/share/arara-code-rs/app', true), updateTarget('linux', 'x64', rs, '/opt/app', false)]) {
-    await downloads.check({ origin: 'https://example.invalid', target, ideVersion: '0.1.5', installed: [], signal: new AbortController().signal });
-  }
-  assert.deepEqual(keys, [null, 'mac-arm64', 'mac-x64', 'linux-x64', 'linux-x64-tar']);
-});

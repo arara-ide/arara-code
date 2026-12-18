@@ -7,12 +7,12 @@ const { t } = require('./i18n');
 const INSTALL_COMMAND = 'workbench.extensions.installExtension';
 const RESTART_EXTENSIONS_COMMAND = 'arara.update.restartExtensions';
 
-async function updateComponents({ vscode, downloads, busy, target, ideVersion, ideUpdateReady, signal }) {
+async function updateComponents({ vscode, downloads, busy, ideVersion, ideUpdateReady, signal }) {
   const origin = apiOrigin(vscode.workspace.getConfiguration('arara').inspect('apiUrl'));
   const installed = installedComponents(id => vscode.extensions.getExtension(id));
   if (!origin || !installed.length) return 'skipped';
   await downloads.cleanup();
-  const { hold, updates } = await downloads.check({ origin, target, ideVersion, vscodeVersion: vscode.version, installed, signal });
+  const { hold, updates } = await downloads.check({ origin, ideVersion, vscodeVersion: vscode.version, installed, signal });
   if (hold || ideUpdateReady()) return 'held';
   const pending = pendingInstalls(updates, await downloads.marker());
   if (!pending.length) return 'current';
@@ -47,13 +47,13 @@ async function updateComponents({ vscode, downloads, busy, target, ideVersion, i
   return 'restarting';
 }
 
-function registerComponents(context, vscode, { busy, target, ideVersion, ideUpdateReady, env = process.env, fetchImpl = fetch }) {
+function registerComponents(context, vscode, { busy, ideVersion, ideUpdateReady, env = process.env, fetchImpl = fetch }) {
   if (vscode.env.remoteName || env.ARARA_DISABLE_COMPONENT_UPDATES === '1') return undefined;
   if (context.extensionMode !== undefined && context.extensionMode !== vscode.ExtensionMode?.Production) return undefined;
   const abort = new AbortController();
   context.subscriptions.push({ dispose: () => abort.abort() });
   const downloads = new ComponentDownloads(context.globalStorageUri.fsPath, fetchImpl);
-  return updateComponents({ vscode, downloads, busy, target, ideVersion, ideUpdateReady, signal: abort.signal }).catch(error => {
+  return updateComponents({ vscode, downloads, busy, ideVersion, ideUpdateReady, signal: abort.signal }).catch(error => {
     if (!abort.signal.aborted) console.warn('[arara update] Component check failed', error);
     return 'failed';
   });
