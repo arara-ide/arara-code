@@ -12,7 +12,6 @@ const MAC_APP_RUNNING = 'ERR_MAC_APP_RUNNING';
 const PRODUCTS = {
   'arara-code': { name: 'Arara Code.app', id: 'com.arara.code' },
   'arara-vibes': { name: 'Arara Vibes.app', id: 'br.app.code.arara.vibes' },
-  'arara-code-rs': { name: 'Arara Code RS.app', id: 'com.arara.code.rs' },
 };
 
 const SWAP_SCRIPT = `set -eu

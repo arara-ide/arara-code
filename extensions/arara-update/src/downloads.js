@@ -10,8 +10,7 @@ const { t } = require('./i18n');
 const { newerVersion, versionPattern } = require('./version');
 
 const INSTALLER_ENV = 'ARARA_UPDATE_INSTALLER';
-const { RS, releaseDownload } = require('./products');
-const RELEASE_DOWNLOAD = releaseDownload('arara-code');
+const RELEASE_DOWNLOAD = 'https://github.com/arara-ide/arara-code/releases/download/';
 const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const STALE_STAGING_MS = 24 * 60 * 60_000;
 
@@ -20,7 +19,6 @@ function hostArch(platform, arch, translated) {
 }
 
 function updateTarget(platform, arch, product, appRoot, debInstalled) {
-  if (product.applicationName === RS) return { platform, arch, format: platform === 'darwin' ? 'dmg' : appRoot.startsWith('/usr/share/arara-code-rs/') && debInstalled ? 'deb' : 'tar.gz', product: RS };
   const format = platform === 'win32' ? (product.target === 'system' || product.target === 'user' ? 'system' : 'zip')
     : platform === 'darwin' ? 'dmg'
       : product.araraInstallFormat === 'appimage' ? 'AppImage'
@@ -32,7 +30,6 @@ function installerName(version, target) {
   if (!versionPattern.test(version)) throw new Error('Invalid release version');
   const { platform, arch, format } = target;
   if (!['x64', 'arm64', 'ia32', 'arm'].includes(arch)) throw new Error('Unsupported architecture');
-  if (target.product === RS) return rsInstallerName(version, target);
   if (platform === 'darwin' && ['x64', 'arm64'].includes(arch)) return `AraraCode-darwin-${arch}-${version}.dmg`;
   if (platform === 'win32' && ['user', 'system'].includes(format)) return `AraraCodeSetup-${arch}-${version}.exe`;
   if (platform === 'win32' && format === 'zip') return `AraraCode-win32-${arch}-${version}.zip`;
@@ -41,13 +38,6 @@ function installerName(version, target) {
     if (format === 'deb') return `arara-code_${version}_${({ x64: 'amd64', arm64: 'arm64', ia32: 'i386', arm: 'armhf' })[arch]}.deb`;
     if (format === 'tar.gz') return `arara-code-linux-${arch}-${version}.tar.gz`;
   }
-  throw new Error('Unsupported update target');
-}
-
-function rsInstallerName(version, { platform, arch, format }) {
-  if (platform === 'darwin' && ['x64', 'arm64'].includes(arch)) return `AraraCodeRS-darwin-${arch}-${version}.dmg`;
-  if (platform === 'linux' && arch === 'x64' && format === 'deb') return `arara-code-rs_${version}_amd64.deb`;
-  if (platform === 'linux' && arch === 'x64' && format === 'tar.gz') return `AraraCodeRS-linux-x64-${version}.tar.gz`;
   throw new Error('Unsupported update target');
 }
 
@@ -148,7 +138,7 @@ class UpdateDownloads {
     const existing = await this.cached(version);
     if (existing) return existing;
     const name = installerName(version, this.target);
-    const base = `${this.target.product ? releaseDownload(this.target.product) : RELEASE_DOWNLOAD}${version}/`;
+    const base = `${RELEASE_DOWNLOAD}${version}/`;
     const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const sums = await this.fetchImpl(`${base}SHA256SUMS`, { signal: requestSignal });
