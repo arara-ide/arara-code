@@ -1,0 +1,29 @@
+Arara Code: expose the workbench toast service through a generic command.
+Why a patch: the extension message API renders in the workbench and has no system toast option.
+Touches: window command registration.
+
+--- a/src/vs/workbench/browser/actions/windowActions.ts
++++ b/src/vs/workbench/browser/actions/windowActions.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { CancellationToken } from '../../../base/common/cancellation.js';
+ import { localize, localize2 } from '../../../nls.js';
+ import { IWindowOpenable } from '../../../platform/window/common/window.js';
+ import { IDialogService } from '../../../platform/dialogs/common/dialogs.js';
+@@ -500,6 +501,14 @@
+ 	mac: { primary: KeyMod.WinCtrl | KeyMod.Shift | KeyCode.KeyR }
+ });
+ 
++CommandsRegistry.registerCommand('arara.window.showSystemNotification', (accessor, title: unknown, body: unknown) => {
++	if (typeof title !== 'string' || !title.trim() || title.length > 128 || typeof body !== 'string' || body.length > 512) {
++		return { supported: false, clicked: false };
++	}
++
++	return accessor.get(IHostService).showToast({ title, body }, CancellationToken.None);
++});
++
+ CommandsRegistry.registerCommand('workbench.action.toggleConfirmBeforeClose', accessor => {
+ 	const configurationService = accessor.get(IConfigurationService);
+ 	const setting = configurationService.inspect<'always' | 'keyboardOnly' | 'never'>('window.confirmBeforeClose').userValue;
