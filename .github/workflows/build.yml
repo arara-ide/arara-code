@@ -65,6 +65,7 @@ jobs:
           node --check scripts/update-installed.cjs
           node --check scripts/package-msix.cjs
           node scripts/tests/patches.cjs
+          node scripts/tests/startup-performance.cjs
           node scripts/tests/localization.cjs
           node scripts/tests/embed-arara-ai.cjs
           node scripts/tests/embed-arara-bot.cjs
