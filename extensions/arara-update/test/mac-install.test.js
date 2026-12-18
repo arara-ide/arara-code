@@ -16,8 +16,8 @@ async function fixture(t) {
   await fs.writeFile(join(destination, 'Contents/version'), 'old');
   const calls = [];
   const state = { fail: undefined, id: 'com.arara.code', spawned: [], requirement: '', rejectPolicy: false, failRequirement: false, processes: '' };
-  const execFile = async (command, args) => {
-    calls.push([command, args]);
+  const execFile = async (command, args, options) => {
+    calls.push([command, args, options]);
     if (command === state.fail) throw new Error('Native command failed');
     if (command.endsWith('codesign') && args[0] === '--display') return { stderr: state.requirement };
     if (command.endsWith('codesign') && args.includes('-R') && state.failRequirement === (args.at(-1) === destination ? 'installed' : 'incoming')) throw new Error('Signing identity mismatch');
@@ -110,6 +110,16 @@ for (const failure of ['/usr/bin/ditto', '/usr/bin/codesign', '/usr/sbin/spctl',
     assert.equal(await fs.readFile(join(f.destination, 'Contents/version'), 'utf8'), 'old');
     assert.equal(f.state.spawned.length, 0);
     assert.deepEqual(await fs.readdir(join(f.home, 'Applications')), ['Arara Code.app']);
+  });
+}
+
+for (const waitPid of [123, undefined]) {
+  test(`opens an Electron app outside the extension host environment (${waitPid ? 'after quit' : 'directly'})`, async t => {
+    const f = await fixture(t);
+    const env = Object.freeze({ HOME: f.home, ELECTRON_RUN_AS_NODE: '1', VSCODE_PID: '123', VSCODE_IPC_HOOK_CLI: 'old.sock' });
+    await installMacDmg('/cache/update.dmg', 'arara-code', { ...f.options, waitPid }, { ...f.deps, env });
+    const launch = waitPid ? f.state.spawned[0] : f.calls.find(([command]) => command === '/usr/bin/open');
+    assert.deepEqual(launch[2]?.env, { HOME: f.home });
   });
 }
 
