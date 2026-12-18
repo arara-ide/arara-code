@@ -1,5 +1,6 @@
 'use strict';
 
+const { RS } = require('./products');
 const versionPattern = /^\d+\.\d+\.\d+$/;
 const releaseVersionPattern = /^\d+\.\d+\.\d{5}$/;
 
@@ -13,8 +14,9 @@ function newerVersion(candidate, current) {
 
 function productVersion(productJson) {
   try {
-    const version = JSON.parse(productJson).version;
-    return typeof version === 'string' && releaseVersionPattern.test(version) ? version : null;
+    const { applicationName, version } = JSON.parse(productJson);
+    const pattern = applicationName === RS ? versionPattern : releaseVersionPattern;
+    return typeof version === 'string' && pattern.test(version) ? version : null;
   } catch {
     return null;
   }

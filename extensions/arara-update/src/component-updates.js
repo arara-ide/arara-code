@@ -6,6 +6,7 @@ const { join } = require('node:path');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { componentUpdates, componentsQuery } = require('./components');
+const { RS } = require('./products');
 const { sha256 } = require('./downloads');
 
 const CHECK_TIMEOUT_MS = 15_000;
@@ -19,8 +20,12 @@ class ComponentDownloads {
     this.fetchImpl = fetchImpl;
   }
 
-  async check({ origin, ideVersion, vscodeVersion, installed, signal }) {
+  async check({ origin, target, ideVersion, vscodeVersion, installed, signal }) {
     const url = new URL('/v1/ide/version', origin);
+    if (target?.product === RS) {
+      const key = target.platform === 'darwin' ? 'mac-' + target.arch : 'linux-' + target.arch + (target.format === 'deb' ? '' : '-tar');
+      url.searchParams.set('rsTarget', key);
+    }
     url.searchParams.set('current', ideVersion);
     url.searchParams.set('components', componentsQuery(installed));
     const res = await this.fetchImpl(url.href, { headers: { accept: 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]) });
