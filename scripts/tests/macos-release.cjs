@@ -21,12 +21,14 @@ const fs = require('node:fs'); const path = require('node:path');
 const name = path.basename(process.argv[1]); const args = process.argv.slice(2);
 fs.appendFileSync(process.env.CALLS, JSON.stringify([name, ...args]) + '\\n');
 if (name === 'ditto' && args[0] === '-x') fs.mkdirSync(path.join(args.at(-1), 'Arara Code.app'), { recursive: true });
-if (name === 'ditto' && args[0] !== '-x') fs.mkdirSync(args.at(-1), { recursive: true });
+if (name === 'python3' && args[1] === 'build') {
+  if (process.env.LAYOUT_FAILURE) process.exit(1);
+  fs.writeFileSync(args.at(-1), 'dmg');
+}
 if (name === 'PlistBuddy') process.stdout.write('Arara Code\\n');
 if (name === 'lipo' && process.env.WRONG_ARCH) process.exit(1);
-if (name === 'hdiutil' && args[0] === 'create') fs.writeFileSync(args.at(-1), 'dmg');
 `;
-  for (const name of ['ditto', 'lipo', 'codesign', 'hdiutil', 'PlistBuddy']) { fs.writeFileSync(path.join(bin, name), fake); fs.chmodSync(path.join(bin, name), 0o755); }
+  for (const name of ['ditto', 'lipo', 'codesign', 'python3', 'hdiutil', 'PlistBuddy']) { fs.writeFileSync(path.join(bin, name), fake); fs.chmodSync(path.join(bin, name), 0o755); }
   const script = fs.readFileSync(path.join(root, 'scripts/package-macos-dmg.sh'), 'utf8').replace('/usr/libexec/PlistBuddy', 'PlistBuddy');
   fs.writeFileSync(path.join(directory, 'package.sh'), script);
   const input = path.join(directory, 'in'), output = path.join(directory, 'out');
@@ -43,6 +45,31 @@ test('packages one DMG per processor and verifies the binary matches it', t => {
     assert.deepEqual(fs.readdirSync(f.output), [`AraraCode-darwin-${arch}-${version}.dmg`]);
     assert.ok(f.calls().some(([name, , flag, value]) => name === 'lipo' && flag === '-verify_arch' && value === cpu));
     assert.ok(f.calls().some(([name, file]) => name === 'ditto' && file === '-x'));
+    const [build, verify] = f.calls().slice(-2);
+    assert.equal(build[0], 'python3');
+    assert.equal(path.basename(build[1]), 'macos-dmg.py');
+    assert.equal(build[2], 'build');
+    assert.equal(path.basename(build[3]), 'Arara Code.app');
+    assert.deepEqual(verify, ['hdiutil', 'verify', build[4]]);
+  }
+});
+
+test('stops on layout failure and preserves an existing installer', t => {
+  const f = tools(t);
+  assert.notEqual(f.run('arm64', { LAYOUT_FAILURE: '1' }).status, 0);
+  assert.deepEqual(fs.readdirSync(f.output), []);
+  assert.ok(!f.calls().some(([name]) => name === 'hdiutil'));
+  const existing = path.join(f.output, `AraraCode-darwin-arm64-${version}.dmg`);
+  fs.writeFileSync(existing, 'original');
+  assert.notEqual(f.run('arm64').status, 0);
+  assert.equal(fs.readFileSync(existing, 'utf8'), 'original');
+});
+
+test('ships matching standard and Retina Finder backgrounds', () => {
+  for (const scale of [1, 2]) {
+    const png = fs.readFileSync(path.join(root, 'branding', scale === 1 ? 'dmg.png' : 'dmg@2x.png'));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [640 * scale, 340 * scale]);
   }
 });
 

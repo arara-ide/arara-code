@@ -22,7 +22,7 @@ async function open(app, home, round) {
     '--shared-data-dir', path.join(home, 'shared'), '--agent-plugins-dir', path.join(home, 'plugins'),
     '--agents-user-data-dir', path.join(home, 'agents'), '--agents-extensions-dir', path.join(home, 'agents-extensions'),
     `--extensionDevelopmentPath=${extension}`,
-    '--disable-telemetry', '--disable-updates', '--skip-welcome', '--skip-release-notes', '--use-mock-keychain'];
+    '--disable-telemetry', '--disable-updates', '--skip-welcome', '--skip-release-notes', '--use-mock-keychain', '--use-inmemory-secretstorage'];
   const child = spawn(executable, args, { env, stdio: ['ignore', log.fd, log.fd] });
   const exited = once(child, 'exit');
   try {
