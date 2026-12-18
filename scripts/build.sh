@@ -257,6 +257,10 @@ else
   [[ -d "${APP}" ]] || { echo "! .app não encontrado em VSCode-darwin-${VSCODE_ARCH}" >&2; exit 1; }
   node "${ROOT}/scripts/embed-arara-desktop.cjs" embed darwin "${VSCODE_ARCH}" "${APP}"
   node "${ROOT}/scripts/stage-macos-icon-theme.cjs" stage "${APP}"
+  MACOS_NOTIFICATION_ARCH="${VSCODE_ARCH/x64/x86_64}"
+  xcrun clang -arch "${MACOS_NOTIFICATION_ARCH}" -mmacosx-version-min=12.0 -fobjc-arc -framework Foundation -framework UserNotifications \
+    -Wl,-sectcreate,__TEXT,__info_plist,"${APP}/Contents/Info.plist" \
+    "${ROOT}/scripts/macos-notification-permission.m" -o "${APP}/Contents/MacOS/arara-notification-permission"
   bash "${ROOT}/scripts/sign-macos.sh" "${APP}"
   OUT="${ROOT}/dist"
   mkdir -p "${OUT}"

@@ -13,28 +13,19 @@ const digestOf = file => new Promise((resolve, reject) => {
   stream.on('end', () => resolve(hash.digest('hex')));
 });
 const assetDigest = asset => /^sha256:([a-f0-9]{64})$/.exec(asset.digest || '')?.[1];
-const PRODUCTS = {
-  'arara-code': { title: 'Arara Code', app: 'Arara Code', mac: /^AraraCode-darwin-(?:x64|arm64)-[\d.]+\.dmg$/, deb: 'arara-code', uninstall: true },
-  'arara-code-rs': { title: 'Arara Code RS', app: 'Arara Code RS', mac: /^AraraCodeRS-darwin-(?:x64|arm64)-[\d.]+\.dmg$/, deb: 'arara-code-rs', uninstall: false },
-};
-function releaseProduct(name = 'arara-code') {
-  const product = PRODUCTS[name];
-  if (!product) throw new Error(`Unknown release product: ${name}`);
-  return product;
-}
 
-function releaseNotes(version, names, changelog, prerelease, product = releaseProduct()) {
+function releaseNotes(version, names, changelog, prerelease) {
   const sections = [...changelog.matchAll(/^## \[([^\]]+)\][^\n]*\n([\s\S]*?)(?=^## \[|(?![\s\S]))/gm)];
   const changes = sections.find(s => s[1] === version) || sections.find(s => s[1] === 'Não lançado');
-  const lines = [prerelease ? 'Versão de teste.' : `${product.title} ${version}.`, '', changes?.[2].trim() || '', '',
+  const lines = [prerelease ? 'Versão de teste.' : `Arara Code ${version}.`, '', changes?.[2].trim() || '', '',
     'Os arquivos de cada plataforma aparecem aqui assim que o respectivo build termina.',
     'Confira os downloads disponíveis abaixo; outras plataformas ainda podem estar em processamento.', ''];
   if (names.some(n => n.endsWith('.deb'))) lines.push(
     '### Instalar ou atualizar (Ubuntu/Debian)', 'Baixe o `.deb` abaixo e rode:', '',
-    `    sudo apt install ./${product.deb}_${version}_amd64.deb`, '',
+    `    sudo apt install ./arara-code_${version}_amd64.deb`, '',
     'Para atualizar, é o mesmo comando com o arquivo novo. Suas configurações ficam.', '',
-    ...(product.uninstall ? ['### Desinstalar', '', `    ${product.deb}-uninstall          # mantém configurações`,
-      `    ${product.deb}-uninstall --all    # apaga tudo`, ''] : []));
+    '### Desinstalar', '', '    arara-code-uninstall          # mantém configurações',
+    '    arara-code-uninstall --all    # apaga tudo', '');
   if (names.some(n => n.endsWith('.AppImage'))) lines.push(
     '### Linux (AppImage, opcional)',
     'Você pode escolher o AppImage em vez do `.deb`. Marque o arquivo como executável e abra:', '',
@@ -50,8 +41,8 @@ function releaseNotes(version, names, changelog, prerelease, product = releasePr
   const mac = names.filter(n => n.includes('-darwin-'));
   if (mac.length) lines.push('### macOS (teste)',
     ...mac.map(n => `Baixe \`${n}\` (${n.includes('-arm64-') ? 'Apple Silicon' : 'Intel'}).`),
-    mac.some(n => n.endsWith('.dmg')) ? `Abra o DMG e arraste ${product.app} para Aplicativos. O app não é notarizado. Na primeira vez, rode no Terminal:` : 'Descompacte e arraste o app para Aplicativos. O app não é notarizado. Na primeira vez, rode no Terminal:', '',
-    `    xattr -cr "/Applications/${product.app}.app"`, '');
+    mac.some(n => n.endsWith('.dmg')) ? 'Abra o DMG e arraste Arara Code para Aplicativos. O app não é notarizado. Na primeira vez, rode no Terminal:' : 'Descompacte e arraste o app para Aplicativos. O app não é notarizado. Na primeira vez, rode no Terminal:', '',
+    '    xattr -cr "/Applications/Arara Code.app"', '');
   return lines.join('\n');
 }
 
@@ -62,13 +53,12 @@ async function publish({ env = process.env, dist = 'dist', changelog = 'CHANGELO
   const repo = env.GITHUB_REPOSITORY;
   const sha = env.RELEASE_SOURCE_SHA || env.GITHUB_SHA;
   const prerelease = env.PRERELEASE !== 'false';
-  const product = releaseProduct(env.RELEASE_PRODUCT || undefined);
   if (env.GITHUB_REF !== 'refs/heads/main') throw new Error('Releases are allowed only from main');
   if (!/^\d+\.\d+\.\d+$/.test(version || '') || !/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !/^[a-f0-9]{40}$/.test(sha || '')) {
     throw new Error('Invalid release version, repository or commit');
   }
   const files = fs.readdirSync(dist).filter(name => name !== 'SHA256SUMS').sort();
-  if (!files.length || files.some(name => /UserSetup/i.test(name) || name.includes('-darwin-') && !product.mac.test(name) || !packageName(name) || !name.includes(version) || !fs.statSync(path.join(dist, name)).isFile())) {
+  if (!files.length || files.some(name => /UserSetup/i.test(name) || name.includes('-darwin-') && !/^AraraCode-darwin-(?:x64|arm64)-[\d.]+\.dmg$/.test(name) || !packageName(name) || !name.includes(version) || !fs.statSync(path.join(dist, name)).isFile())) {
     throw new Error('Expected only packages for this version in dist');
   }
   const hashes = new Map();
@@ -102,11 +92,11 @@ async function publish({ env = process.env, dist = 'dist', changelog = 'CHANGELO
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'arara-release-'));
   try {
     const notes = path.join(scratch, 'release-notes.md');
-    const changes = fs.existsSync(changelog) ? fs.readFileSync(changelog, 'utf8') : '';
-    fs.writeFileSync(notes, releaseNotes(version, files, changes, prerelease, product));
+    const changes = fs.readFileSync(changelog, 'utf8');
+    fs.writeFileSync(notes, releaseNotes(version, files, changes, prerelease));
     if (!release) {
       gh(['release', 'create', version, '--repo', repo, '--target', sha, '--draft',
-        '--title', `${product.title} ${version}`, '--notes-file', notes, ...(prerelease ? ['--prerelease'] : [])]);
+        '--title', `Arara Code ${version}`, '--notes-file', notes, ...(prerelease ? ['--prerelease'] : [])]);
       release = await findRelease(12);
       if (!release) throw new Error(`Draft ${version} was created but is not listed yet; rerun this job to resume it`);
     }
@@ -140,14 +130,14 @@ async function publish({ env = process.env, dist = 'dist', changelog = 'CHANGELO
     const checksums = path.join(scratch, 'SHA256SUMS');
     fs.writeFileSync(checksums, sums.join(''));
     gh(['release', 'upload', version, checksums, '--repo', repo, '--clobber']);
-    fs.writeFileSync(notes, releaseNotes(version, assets.map(a => a.name), changes, prerelease, product));
+    fs.writeFileSync(notes, releaseNotes(version, assets.map(a => a.name), changes, prerelease));
     gh(['release', 'edit', version, '--repo', repo, '--notes-file', notes, ...(release.draft ? ['--draft=false'] : [])]);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-module.exports = { publish, releaseNotes, releaseProduct };
+module.exports = { publish, releaseNotes };
 if (require.main === module) publish().catch(error => {
   console.error(error.stderr?.toString() || error.message);
   process.exitCode = 1;

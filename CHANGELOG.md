@@ -5,6 +5,7 @@ Tudo que muda para quem usa o Arara Code. Formato: [Keep a Changelog](https://ke
 ## [Não lançado]
 
 ### Novidades
+- Chat: receba uma notificação quando uma pergunta chegar a uma conversa em segundo plano e clique para abrir a conversa.
 - Orquestra: compartilhe uma sala para até 5 pessoas com aprovação do anfitrião, bate-papo entre participantes, cursores ao vivo e cor por pessoa nos cartões alheios.
 - Orquestra: rode agentes de cada participante no computador do anfitrião com permissões configuráveis e navegue pelos arquivos do projeto em um explorador somente leitura.
 - App: controle a Orquestra pelo celular no Arara App, acompanhe o estado das agentes e envie mensagens.
