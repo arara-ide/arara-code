@@ -151,13 +151,17 @@ async function installMacDmg(file, product, options = {}, deps = {}) {
     await execFile('/usr/bin/ditto', ['--norsrc', '--noextattr', '--noacl', source, incoming]);
     await verifyMacUpdate(incoming, destinationInfo ? destination : undefined, product, execFile, options.allowUnnotarized === true);
     await identity(incoming);
+    const env = { ...(deps.env || process.env) };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.VSCODE_PID;
+    delete env.VSCODE_IPC_HOOK_CLI;
     if (options.waitPid) {
       const script = join(stage, 'install.sh');
       await io.writeFile(script, SWAP_SCRIPT, { mode: 0o700, flag: 'wx' });
       const log = await io.open(join(stage, 'install.log'), 'wx', 0o600);
       try {
         await new Promise((resolve, reject) => {
-          const child = launch('/bin/bash', [script, stage, destination, String(options.waitPid)], { detached: true, stdio: ['ignore', log.fd, log.fd] });
+          const child = launch('/bin/bash', [script, stage, destination, String(options.waitPid)], { env, detached: true, stdio: ['ignore', log.fd, log.fd] });
           child.once('error', reject);
           child.once('spawn', () => { child.unref(); resolve(); });
         });
@@ -168,7 +172,7 @@ async function installMacDmg(file, product, options = {}, deps = {}) {
       if (destinationInfo) await io.rename(destination, backup);
       try {
         await io.rename(incoming, destination);
-        if (options.open !== false) await execFile('/usr/bin/open', [destination]);
+        if (options.open !== false) await execFile('/usr/bin/open', [destination], { env });
       } catch (error) {
         if (await io.lstat(destination).catch(() => null)) await io.rename(destination, incoming);
         if (destinationInfo) await io.rename(backup, destination);

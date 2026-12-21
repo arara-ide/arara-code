@@ -126,6 +126,15 @@ try {
   assert.ok(!fs.existsSync(path.join(home, 'Applications', 'Arara Desktop.app')), 'copies that were never downloaded are not created');
   assert.equal(read(path.join(app, 'extensions/arara-ai/dist/extension.js')), 'new ai', '--only desktop leaves extensions alone');
 
+  const inode = fs.statSync(embedded).ino;
+  const repeatDesktop = () => updateInstalled({ ...parseArgs(['--app', install, '--workspace', workspace, '--skip-build', '--only', 'desktop']), backupDir: path.join(dir, 'repeat-backups'), platform: 'darwin', home }, quiet);
+  assert.deepEqual(repeatDesktop().desktop, []);
+  assert.equal(fs.statSync(embedded).ino, inode);
+  const downloaded = path.join(home, '.arara', 'desktop', 'Arara Desktop.app');
+  write(path.join(downloaded, 'Contents', 'Resources', 'locales', 'pt.json'), '{"changed":true}');
+  assert.deepEqual(repeatDesktop().desktop.map(item => fs.realpathSync.native(item)), [fs.realpathSync.native(downloaded)]);
+  assert.equal(fs.statSync(embedded).ino, inode);
+
   const linuxDesktop = desktopTargets(linuxApp, 'linux', '/home/u');
   assert.equal(linuxDesktop[0].dir, path.join(linuxApp, 'resources', 'arara-desktop'));
   assert.deepEqual(linuxDesktop.slice(1).map(target => target.dir), [path.join('/home/u', '.arara', 'desktop')]);

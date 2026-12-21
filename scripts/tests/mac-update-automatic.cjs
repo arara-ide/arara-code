@@ -23,7 +23,7 @@ async function stopIsolatedApp(destination) {
   if (pids.length) await pause(1000);
 }
 
-async function openIsolatedApp(home, destination) {
+async function openIsolatedApp(home, destination, launchEnv) {
   const extension = join(home, 'fixture-extension');
   const marker = join(home, 'launched.json');
   const installer = require.resolve('../../extensions/arara-update/src/mac-install');
@@ -56,8 +56,7 @@ exports.activate = async () => {
     '--agents-user-data-dir', join(home, 'agents'), '--agents-extensions-dir', join(home, 'agents-extensions'),
     `--extensionDevelopmentPath=${extension}`, '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--disable-updates', '--use-mock-keychain'];
   for (const name of ['arara-update', 'arara-ai', 'arara-bot', 'arara-orchestra']) args.push('--disable-extension', `arara.${name}`);
-  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache') };
-  delete env.ELECTRON_RUN_AS_NODE;
+  const env = { ...launchEnv, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache') };
   try {
     await native('/usr/bin/open', ['-W', '-n', '-a', destination, '--args', ...args], { env, timeout: 90000 });
     const result = JSON.parse(await fs.readFile(marker, 'utf8'));
@@ -123,7 +122,15 @@ async function rejectDifferentSigner(home, destination, options) {
   const home = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'arara-mac-auto-')));
   const destination = join(home, 'Applications/Arara Code.app');
   const calls = [];
-  const run = async (command, args) => { calls.push([command, args]); return native(command, args); };
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  const run = async (command, args, options) => {
+    calls.push([command, args]);
+    if (command === '/usr/bin/open') {
+      assert.deepEqual(args, [destination]);
+      return openIsolatedApp(home, destination, options?.env || env);
+    }
+    return native(command, args, options);
+  };
   try {
     await fs.mkdir(join(home, 'Applications'));
     await native('/usr/bin/ditto', ['--norsrc', '--noextattr', '--noacl', installed, destination]);
@@ -134,7 +141,7 @@ async function rejectDifferentSigner(home, destination, options) {
     await fs.writeFile(previous, 'previous');
     const options = { home, appRoot: join(destination, 'Contents/Resources/app'), tmpdir: home, open: false };
     const leftover = await respectRunningApplication(image, destination, options);
-    try { assert.equal(await installMacDmg(image, 'arara-code', options, { execFile: run }), destination); }
+    try { assert.equal(await installMacDmg(image, 'arara-code', { ...options, open: true }, { execFile: run, env }), destination); }
     finally { await stopChild(leftover); }
     console.log('PASS: a leftover helper of a closed application does not block the update');
     await assert.rejects(fs.access(previous));
@@ -143,7 +150,7 @@ async function rejectDifferentSigner(home, destination, options) {
     await native('/usr/bin/codesign', ['--verify', '--strict', '-R', requirement, destination]);
     console.log('PASS: real release DMG replaces an isolated installed copy after verifying the same signing certificate');
     await rejectDifferentSigner(home, destination, options);
-    await openIsolatedApp(home, destination);
+    assert.ok(calls.some(([command]) => command === '/usr/bin/open'));
     console.log('PASS: LaunchServices opens the updated release with isolated profiles and the real extension host confirms its bundle');
     await cleanFailedStageInsideElectron(home, image, destination);
   } finally {

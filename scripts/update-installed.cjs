@@ -163,21 +163,50 @@ function buildDesktop(repo, spawn = spawnSync) {
   }
 }
 
+function signedDesktopIdentity(bundle) {
+  const run = args => spawnSync('/usr/bin/codesign', [...args, bundle], { encoding: 'utf8' });
+  if (run(['--verify', '--strict', '--deep']).status !== 0) return undefined;
+  const details = run(['-d', '--verbose=3', '-r-']);
+  if (details.status !== 0) return undefined;
+  const text = details.stdout + '\n' + details.stderr;
+  const code = text.match(/^CandidateCDHashFull sha256=([a-f0-9]{64})$/m)?.[1];
+  const requirement = text.match(/^designated => (.+)$/m)?.[1];
+  return code && requirement ? code + ':' + requirement : undefined;
+}
+
+function sameDesktop(staged, stagedDigest, installed, platform) {
+  if (!fs.existsSync(installed)) return false;
+  const differences = mismatches(stagedDigest, digest(installed));
+  if (platform !== 'darwin') return !differences.length;
+  const binary = 'Contents/MacOS/arara-desktop';
+  const executable = dir => fs.statSync(path.join(dir, binary)).mode & 0o111;
+  if (!stagedDigest[binary] || !fs.existsSync(path.join(installed, binary)) || executable(staged) !== executable(installed)) return false;
+  if (!differences.length) return true;
+  if (process.platform !== 'darwin' || differences.length !== 1 || differences[0] !== binary) return false;
+  const identity = signedDesktopIdentity(staged);
+  return !!identity && identity === signedDesktopIdentity(installed);
+}
+
 function updateDesktop({ app, repo, stagingRoot, backupRoot, dryRun, platform = process.platform, home }, log) {
   const staged = path.join(stagingRoot, DESKTOP);
   stageDesktop(repo, staged, platform);
   const targets = desktopTargets(app, platform, home).filter(target => target.required || fs.existsSync(target.dir));
+  const stagedDigest = digest(staged);
   const updated = [];
   for (const target of targets) {
+    if (sameDesktop(staged, stagedDigest, target.dir, platform)) {
+      log(`unchanged: ${target.dir}`);
+      continue;
+    }
     if (dryRun) { log(`would replace ${target.dir} (${files(staged).length} files)`); continue; }
     assertWritable(path.dirname(target.dir));
     replaceExtension(staged, target.dir, path.join(backupRoot, DESKTOP, target.label));
-    const bad = mismatches(digest(staged), digest(target.dir));
+    const bad = mismatches(stagedDigest, digest(target.dir));
     if (bad.length) throw new Error(`${DESKTOP}: installed files differ from the local build at ${target.dir}: ${bad.slice(0, 5).join(', ')}`);
     updated.push(target.dir);
     log(`✓ ${DESKTOP}: ${target.dir} (${files(target.dir).length} files checked by SHA-256)`);
   }
-  if (updated.length && platform === 'darwin') log('macOS: the local Arara Desktop build has a new signature; allow Accessibility for Arara Desktop again if desktop control reports a missing permission.');
+  if (updated.length && platform === 'darwin') log('macOS: check Arara Desktop permissions if the signing identity changed.');
   return updated;
 }
 
@@ -218,6 +247,7 @@ function updateInstalled(options, log = console.log, build = buildExtension, des
     }
     if (desktop) result.desktop = updateDesktop({ app, repo: desktopRepo, stagingRoot, backupRoot, dryRun: false, platform: options.platform, home: options.home }, log);
     if (options.only.includes('arara-ai')) result.proposals = enableProposals(app, path.join(stagingRoot, 'arara-ai'), backupRoot);
+    if (!result.updated.length && !result.desktop.length && !result.proposals.length) return result;
     if (result.proposals.length) log(`product.json: enabled API proposals ${result.proposals.join(', ')} for ${AI_EXTENSION_ID}`);
     log(`Backup: ${backupRoot}`);
     log(result.proposals.length ? `Close and reopen ${APP_NAME} to load the new product.json.` : `Run "Developer: Reload Window" in ${APP_NAME}, or close and reopen it.`);
@@ -243,7 +273,7 @@ embedded in the installed ${APP_NAME} (Linux, macOS and Windows), plus any downl
   --skip-build           use the current dist/ of each repository
   --dry-run              build and stage, but change nothing in the installation`;
 
-module.exports = { desktopTargets, digest, findInstallation, installCandidates, mismatches, parseArgs, updateInstalled };
+module.exports = { sameDesktop, desktopTargets, digest, findInstallation, installCandidates, mismatches, parseArgs, updateInstalled };
 
 if (require.main === module) {
   try {
