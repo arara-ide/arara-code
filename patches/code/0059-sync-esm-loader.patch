@@ -364,7 +364,7 @@ Touches: src/bootstrap-esm.ts
  	});
 +
 +	try {
-+		createRequire(import.meta.url).resolve('node:fs');
++		createRequire(import.meta.url)('node:fs');
 +	} finally {
 +		captureCommonJSConditions = false;
 +	}
