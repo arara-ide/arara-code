@@ -1,14 +1,9 @@
-Arara Code: botão de fechar (X) na barra do Secondary Side Bar sempre visível.
+Arara Code mantém o X na barra lateral secundária e permite ocultar o botão
+de maximizar nos contêineres indicados por arara.hideAuxiliaryMaximize.
+O comando de maximizar continua disponível na paleta.
 
-O VS Code só mostrava o X de "Hide Secondary Side Bar" (ao lado do botão de
-maximizar) quando a activity bar estava na posição 'default'. Como nosso padrão
-põe a activity bar no topo (workbench.activityBar.location = 'top', patch 0003),
-esse X ficava escondido. Removemos o `when` para o X aparecer junto do maximizar
-independentemente da posição da activity bar. O comando é o mesmo
-workbench.action.toggleAuxiliaryBar (fecha/esconde o painel lateral da direita).
-
-Why a patch: a barra de título do Secondary Side Bar (MenuId.AuxiliaryBarTitle) e
-a condição `when` dessa ação são do core; não há API de extensão para alterá-las.
+Why a patch: a API de extensão não altera a visibilidade das ações nativas
+de MenuId.AuxiliaryBarTitle. A extensão fornece a lista de contêineres.
 Touches: src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions.ts
 
 --- a/src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions.ts
@@ -30,3 +25,11 @@ Touches: src/vs/workbench/browser/parts/auxiliarybar/auxiliaryBarActions.ts
  });
  
  registerAction2(class extends Action2 {
+@@ -275,6 +274,7 @@
+ 			menu: {
+ 				id: MenuId.AuxiliaryBarTitle,
++				when: ContextKeyExpr.notIn('activeAuxiliary', 'arara.hideAuxiliaryMaximize'),
+ 				group: 'navigation',
+ 				order: 1,
+ 			}
+ 		});

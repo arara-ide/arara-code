@@ -16,6 +16,9 @@ assert.throws(() => validatePatch(fixture.replace('+1,2', '+1,3')), /incomplete 
 assert.throws(() => validatePatch('--- a/a\n+++ b/a\n@@ -1 +1 @@\n-before\n+after\n+ignored\n'), /outside a hunk/);
 validatePatch('--- a/a\n+++ b/a\n@@ -1 +1 @@\n-before\n+after\n\\ No newline at end of file\n');
 const count = checkDirectory(path.join(root, 'patches'));
+const auxiliaryPatch = fs.readFileSync(path.join(root, 'patches/code/0011-aux-bar-close-button.patch'), 'utf8');
+assert.match(auxiliaryPatch, /id: MenuId\.AuxiliaryBarTitle,\n\+\s+when: ContextKeyExpr\.notIn\('activeAuxiliary', 'arara\.hideAuxiliaryMaximize'\),\n\s+group: 'navigation',\n\s+order: 1,/);
+assert.ok(auxiliaryPatch.includes('-\twhen: ContextKeyExpr.equals(`config.${LayoutSettings.ACTIVITY_BAR_LOCATION}`, ActivityBarPosition.DEFAULT)'));
 const modalPatch = fs.readFileSync(path.join(root, 'patches/code/0019-blocking-webview-modal.patch'), 'utf8');
 assert.ok(modalPatch.includes("arara.overlayModal.viewType"));
 assert.ok(modalPatch.includes('.monaco-modal-editor-block.overlay-modal'));
