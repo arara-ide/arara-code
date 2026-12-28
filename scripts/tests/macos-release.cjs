@@ -20,7 +20,7 @@ function tools(t) {
 const fs = require('node:fs'); const path = require('node:path');
 const name = path.basename(process.argv[1]); const args = process.argv.slice(2);
 fs.appendFileSync(process.env.CALLS, JSON.stringify([name, ...args]) + '\\n');
-if (name === 'ditto' && args[0] === '-x') fs.mkdirSync(path.join(args.at(-1), 'Arara Code.app'), { recursive: true });
+if (name === 'ditto' && args[0] === '-x') for (const app of (process.env.APPS || 'Arara Code.app').split(',')) fs.mkdirSync(path.join(args.at(-1), app), { recursive: true });
 if (name === 'python3' && args[1] === 'build') {
   if (process.env.LAYOUT_FAILURE) process.exit(1);
   fs.writeFileSync(args.at(-1), 'dmg');
@@ -33,7 +33,7 @@ if (name === 'lipo' && process.env.WRONG_ARCH) process.exit(1);
   fs.writeFileSync(path.join(directory, 'package.sh'), script);
   const input = path.join(directory, 'in'), output = path.join(directory, 'out');
   fs.mkdirSync(input);
-  const run = (arch, extra = {}) => spawnSync('bash', [path.join(directory, 'package.sh'), input, output, version, arch], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: log, ...extra } });
+  const run = (arch, extra = {}, artifact = []) => spawnSync('bash', [path.join(directory, 'package.sh'), input, output, version, arch, ...artifact], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: log, ...extra } });
   const calls = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
   return { run, calls, output };
 }
@@ -51,6 +51,26 @@ test('packages one DMG per processor and verifies the binary matches it', t => {
     assert.equal(build[2], 'build');
     assert.equal(path.basename(build[3]), 'Arara Code.app');
     assert.deepEqual(verify, ['hdiutil', 'verify', build[4]]);
+  }
+});
+
+test('packages another Arara app with the same layout under its own artifact name', t => {
+  const f = tools(t);
+  assert.equal(f.run('arm64', { APPS: 'Arara Vibes.app' }, ['AraraVibes-mac']).status, 0);
+  assert.deepEqual(fs.readdirSync(f.output), [`AraraVibes-mac-arm64-${version}.dmg`]);
+  const extract = f.calls().find(([name, flag]) => name === 'ditto' && flag === '-x');
+  assert.equal(path.basename(extract.at(-2)), `AraraVibes-mac-arm64-${version}.zip`);
+  const build = f.calls().find(([name, , command]) => name === 'python3' && command === 'build');
+  assert.equal(path.basename(build[3]), 'Arara Vibes.app');
+  assert.equal(path.basename(build[4]), `AraraVibes-mac-arm64-${version}.dmg`);
+});
+
+test('refuses an unsafe artifact name and an archive without exactly one application', t => {
+  for (const [extra, artifact] of [[{}, ['../AraraVibes']], [{}, ['Arara Vibes']], [{ APPS: 'Arara Code.app,Arara Vibes.app' }, []]]) {
+    const f = tools(t);
+    assert.notEqual(f.run('arm64', extra, artifact).status, 0);
+    assert.ok(!f.calls().some(([name, , command]) => name === 'python3' && command === 'build'));
+    assert.equal(fs.existsSync(f.output) ? fs.readdirSync(f.output).length : 0, 0);
   }
 });
 
