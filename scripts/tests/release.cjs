@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { dispatchArguments, main } = require('../release.cjs');
+const { nextRelease } = require('../release-version.cjs');
 
 test('dispatches main with all platforms by default and selects every subset', () => {
   const base = ['workflow', 'run', 'build.yml', '-R', 'arara-ide/arara-code', '--ref', 'main'];
@@ -46,4 +47,21 @@ test('workflow gates each platform while retaining independent releases', () => 
   }
   assert.ok(workflow.includes('needs: [version, linux]'));
   assert.ok(workflow.includes('needs: [version, windows, attest-windows]'));
+});
+
+test('release numbers follow the hour of the year and never go backwards', () => {
+  const at = value => new Date(value);
+  assert.equal(nextRelease('1.135.0', [], at('2026-12-21T12:40:00Z')), '1.135.08532');
+  assert.equal(nextRelease('1.135.0', ['abc\trefs/tags/1.135.08465'], at('2026-12-21T12:40:00Z')), '1.135.08532');
+  assert.equal(nextRelease('1.135.0', ['1.135.08532'], at('2026-12-21T12:59:00Z')), '1.135.08533');
+  assert.equal(nextRelease('1.135.0', ['abc\trefs/tags/1.135.00024', 'def\trefs/tags/1.135.08532', ''], at('2027-01-01T00:21:41Z')), '1.135.08533');
+  assert.equal(nextRelease('1.136.0', ['1.135.08532', '1.136.08532-beta', 'v1.136.09000'], at('2027-01-01T00:21:41Z')), '1.136.00024');
+  assert.throws(() => nextRelease('1.135.0', ['1.135.09999'], at('2027-01-01T00:00:00Z')), /No release numbers left/);
+  assert.throws(() => nextRelease('', [], at('2027-01-01T00:00:00Z')), /Invalid upstream tag/);
+});
+
+test('workflow derives the release from published tags', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/build.yml'), 'utf8');
+  assert.ok(workflow.includes('node scripts/release-version.cjs "$tag"'));
+  assert.ok(!workflow.includes('date +%-j'));
 });
