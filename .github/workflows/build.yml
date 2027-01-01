@@ -98,15 +98,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="$(jq -r '.tag' upstream/vscodium/upstream/stable.json)"
-          base_patch=$(( $(date +%-j) * 24 + $(date +%-H) ))
-          patch="$(printf '%04d' $base_patch)"
-          release="${tag}${patch}"
-          while git ls-remote --exit-code --tags origin "refs/tags/${release}" >/dev/null 2>&1 || gh release view "${release}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; do
-            echo "Versão ${release} já existe. Incrementando patch automaticamente..."
-            base_patch=$(( base_patch + 1 ))
-            patch="$(printf '%04d' $base_patch)"
-            release="${tag}${patch}"
-          done
+          published="$(git ls-remote --tags --refs origin "refs/tags/${tag}*")"
+          drafts="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          release="$(printf '%s\n%s\n' "$published" "$drafts" | node scripts/release-version.cjs "$tag")"
           echo "release=${release}" >> "$GITHUB_OUTPUT"
 
       - id: components
