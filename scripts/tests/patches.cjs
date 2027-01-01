@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const { stripTypeScriptTypes } = require('node:module');
 const { validatePatch, checkDirectory } = require('../check-patches.cjs');
+require('./system-notification.cjs');
 const root = path.resolve(__dirname, '../..');
 
 const fixture = '--- /dev/null\n+++ b/example.ts\n@@ -0,0 +1,2 @@\n+if (true) {\n+}\n';
