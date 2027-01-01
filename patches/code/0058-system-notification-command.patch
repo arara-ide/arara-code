@@ -1,5 +1,5 @@
-Arara Code: expose the workbench toast service through a generic command.
-Why a patch: the extension message API renders in the workbench and has no system toast option.
+Arara Code: expose system toasts with optional per-window cancellation handles.
+Why a patch: the stable and proposed extension APIs cannot show or cancel an individual system toast.
 Touches: window command registration.
 
 --- a/src/vs/workbench/browser/actions/windowActions.ts
@@ -8,20 +8,46 @@ Touches: window command registration.
   *  Licensed under the MIT License. See License.txt in the project root for license information.
   *--------------------------------------------------------------------------------------------*/
  
-+import { CancellationToken } from '../../../base/common/cancellation.js';
++import { CancellationToken, CancellationTokenSource } from '../../../base/common/cancellation.js';
  import { localize, localize2 } from '../../../nls.js';
  import { IWindowOpenable } from '../../../platform/window/common/window.js';
  import { IDialogService } from '../../../platform/dialogs/common/dialogs.js';
-@@ -500,6 +501,14 @@
+@@ -500,6 +501,40 @@
  	mac: { primary: KeyMod.WinCtrl | KeyMod.Shift | KeyCode.KeyR }
  });
  
-+CommandsRegistry.registerCommand('arara.window.showSystemNotification', (accessor, title: unknown, body: unknown) => {
++const systemNotifications = new Map<string, CancellationTokenSource>();
++
++CommandsRegistry.registerCommand('arara.window.closeSystemNotification', (_accessor, id: unknown) => {
++	const source = typeof id === 'string' ? systemNotifications.get(id) : undefined;
++	if (!source || source.token.isCancellationRequested) {
++		return false;
++	}
++	source.cancel();
++	return true;
++});
++
++CommandsRegistry.registerCommand('arara.window.showSystemNotification', async (accessor, title: unknown, body: unknown, id?: unknown) => {
 +	if (typeof title !== 'string' || !title.trim() || title.length > 128 || typeof body !== 'string' || body.length > 512) {
 +		return { supported: false, clicked: false };
 +	}
 +
-+	return accessor.get(IHostService).showToast({ title, body }, CancellationToken.None);
++	const host = accessor.get(IHostService);
++	if (id === undefined) {
++		return host.showToast({ title, body }, CancellationToken.None);
++	}
++	if (typeof id !== 'string' || !id.trim() || id.length > 128 || systemNotifications.has(id)) {
++		return { supported: false, clicked: false };
++	}
++
++	const source = new CancellationTokenSource();
++	systemNotifications.set(id, source);
++	try {
++		return await host.showToast({ title, body }, source.token);
++	} finally {
++		systemNotifications.delete(id);
++		source.dispose();
++	}
 +});
 +
  CommandsRegistry.registerCommand('workbench.action.toggleConfirmBeforeClose', accessor => {
