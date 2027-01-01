@@ -54,6 +54,7 @@ Tudo que muda para quem usa o Arara Code. Formato: [Keep a Changelog](https://ke
 - Chat: Arara Smooth e Arara Dark 2027 atualizam os fundos das notas e das mensagens do usuário.
 
 ### Correções
+- Instalação: a atualização automática volta a oferecer as versões publicadas após a virada do ano.
 - Chat: o aviso fecha quando você responde ou dispensa a última pergunta pelo computador ou pelo Arara App.
 - Arara Desktop: o Arara Code avisa quando a cópia integrada precisa de atualização ou reparo.
 - Git: a busca automática continua ligada e roda sem abrir janelas de login. Use Buscar para autenticar quando precisar.
