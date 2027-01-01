@@ -1,0 +1,20 @@
+Arara Code: when stale copies of an auto-updated built-in extension are cleaned up, remove from the profile only the entries that point to those stale copies, so a newer copy of the same extension stays installed.
+Why a patch: the shared process runs this cleanup before any extension activates, and no extension API can stop it from unregistering and deleting the active extension folder.
+Touches: src/vs/platform/extensionManagement/node/extensionManagementService.ts
+
+--- a/src/vs/platform/extensionManagement/node/extensionManagementService.ts
++++ b/src/vs/platform/extensionManagement/node/extensionManagementService.ts
+@@ -951,7 +951,12 @@
+ 		});
+ 		if (staleExtensions.length) {
+ 			this.logService.info('Removing stale auto-update builtin extensions:', staleExtensions.map(e => `${e.identifier.id}@${e.manifest.version}`).join(', '));
+-			await this.extensionsProfileScannerService.removeExtensionsFromProfile(staleExtensions.map(e => e.identifier), this.userDataProfilesService.defaultProfile.extensionsResource);
++			const profileLocation = this.userDataProfilesService.defaultProfile.extensionsResource;
++			const profileExtensions = await this.extensionsProfileScannerService.scanProfileExtensions(profileLocation);
++			const staleProfileExtensions = profileExtensions.filter(profileExtension => staleExtensions.some(e => this.uriIdentityService.extUri.isEqual(e.location, profileExtension.location)));
++			if (staleProfileExtensions.length) {
++				await this.extensionsProfileScannerService.removeExtensionsFromProfile(staleProfileExtensions.map(e => e.identifier), profileLocation);
++			}
+ 			await Promise.allSettled(staleExtensions.map(e => this.deleteExtension(e, 'stale auto-update builtin')));
+ 		}
+ 	}
